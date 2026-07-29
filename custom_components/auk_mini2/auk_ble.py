@@ -36,6 +36,7 @@ RESPONSE_TIMEOUT = 5.0
 CLOCK_SYNC_INTERVAL = 24 * 3600  # the device has no NTP and drifts
 RECONNECT_MIN_DELAY = 1.0
 RECONNECT_MAX_DELAY = 60.0
+CYCLE_ON_HOURS = 16  # the on/off ratio is fixed by the device: 16 h on / 8 h off
 
 
 class AukError(Exception):

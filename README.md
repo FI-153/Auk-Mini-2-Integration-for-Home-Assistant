@@ -15,7 +15,7 @@ smart garden. No cloud, no account.
 ## Entities
 
 Auk Mini 2 (`light`: on / off) · Light intensity (`select`: full / dim / off) ·
-Light cycle start (`time`) · Sync clock (`button`).
+Light cycle start (`time`) · Light cycle finish (`time`) · Sync clock (`button`).
 
 ## Pairing with the Auk app
 

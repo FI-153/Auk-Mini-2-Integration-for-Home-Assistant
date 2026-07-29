@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import time
 from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.auk_mini2.auk_ble import AukLightState, AukState
 from custom_components.auk_mini2.light import AukLight
 from custom_components.auk_mini2.select import AukLightSelect
+from custom_components.auk_mini2.time import AukCycleFinishTime
 
 
 def make_coordinator(light):
@@ -14,6 +16,14 @@ def make_coordinator(light):
     coordinator.device.address = "AA:BB:CC:DD:EE:FF"
     coordinator.device.set_state = AsyncMock()
     coordinator.data = AukState(light=light)
+    return coordinator
+
+
+def make_time_coordinator(cycle_on_time):
+    coordinator = MagicMock()
+    coordinator.device.address = "AA:BB:CC:DD:EE:FF"
+    coordinator.device.set_schedule = AsyncMock()
+    coordinator.data = AukState(cycle_on_time=cycle_on_time)
     return coordinator
 
 
@@ -50,3 +60,26 @@ async def test_light_turn_on_off():
     coordinator.device.set_state.reset_mock()
     await light.async_turn_off()
     coordinator.device.set_state.assert_awaited_once_with(AukLightState.OFF)
+
+
+def test_cycle_finish_native_value_wraps_midnight():
+    assert AukCycleFinishTime(make_time_coordinator(time(6, 0))).native_value == time(
+        22, 0
+    )
+    assert AukCycleFinishTime(make_time_coordinator(time(14, 0))).native_value == time(
+        6, 0
+    )
+
+
+def test_cycle_finish_native_value_none_when_unset():
+    assert AukCycleFinishTime(make_time_coordinator(None)).native_value is None
+
+
+async def test_cycle_finish_set_value_wraps_midnight():
+    finish = AukCycleFinishTime(coordinator := make_time_coordinator(time(6, 0)))
+    await finish.async_set_value(time(22, 0))
+    coordinator.device.set_schedule.assert_awaited_once_with(time(6, 0))
+
+    coordinator.device.set_schedule.reset_mock()
+    await finish.async_set_value(time(6, 0))
+    coordinator.device.set_schedule.assert_awaited_once_with(time(14, 0))

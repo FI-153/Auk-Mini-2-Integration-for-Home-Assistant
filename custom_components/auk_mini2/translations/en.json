@@ -31,6 +31,9 @@
     "time": {
       "cycle_start": {
         "name": "Light cycle start"
+      },
+      "cycle_finish": {
+        "name": "Light cycle finish"
       }
     },
     "button": {

@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import time
+from datetime import date, datetime, time, timedelta
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .auk_ble import AukError
+from .auk_ble import CYCLE_ON_HOURS, AukError
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
+
+
+def _shift(value: time, hours: int) -> time:
+    """Shift a time-of-day by `hours`, wrapping around midnight."""
+    return (datetime.combine(date(2000, 1, 1), value) + timedelta(hours=hours)).time()
 
 
 async def async_setup_entry(
@@ -19,7 +24,9 @@ async def async_setup_entry(
     entry: AukConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([AukCycleStartTime(entry.runtime_data)])
+    async_add_entities(
+        [AukCycleStartTime(entry.runtime_data), AukCycleFinishTime(entry.runtime_data)]
+    )
 
 
 class AukCycleStartTime(AukEntity, TimeEntity):
@@ -38,5 +45,29 @@ class AukCycleStartTime(AukEntity, TimeEntity):
     async def async_set_value(self, value: time) -> None:
         try:
             await self.coordinator.device.set_schedule(value)
+        except AukError as err:
+            raise HomeAssistantError(str(err)) from err
+
+
+class AukCycleFinishTime(AukEntity, TimeEntity):
+    """Derived from the start time + the fixed 16h on-duration; writing it
+    back-computes the start time the device actually stores."""
+
+    _attr_translation_key = "cycle_finish"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "cycle_finish")
+
+    @property
+    def native_value(self) -> time | None:
+        start = self.coordinator.data.cycle_on_time
+        if start is None:
+            return None
+        return _shift(start, CYCLE_ON_HOURS)
+
+    async def async_set_value(self, value: time) -> None:
+        start = _shift(value, -CYCLE_ON_HOURS)
+        try:
+            await self.coordinator.device.set_schedule(start)
         except AukError as err:
             raise HomeAssistantError(str(err)) from err
