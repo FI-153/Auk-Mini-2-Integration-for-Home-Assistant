@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -20,7 +24,13 @@ async def async_setup_entry(
     entry: AukConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([AukCycleProgressSensor(entry.runtime_data)])
+    async_add_entities(
+        [
+            AukCycleProgressSensor(entry.runtime_data),
+            AukNextLightOnSensor(entry.runtime_data),
+            AukNextLightOffSensor(entry.runtime_data),
+        ]
+    )
 
 
 def _progress(start_t: time, now: datetime) -> int:
@@ -58,3 +68,55 @@ class AukCycleProgressSensor(AukEntity, SensorEntity):
         if start is None:
             return None
         return _progress(start, dt_util.now())
+
+
+def _next_transitions(start_t: time, now: datetime) -> tuple[datetime, datetime]:
+    """Next light-on and light-off timestamps, anchored at the daily start time.
+
+    `anchor` is today's start; if it's already past, the most recently started
+    cycle began yesterday. `next_off` follows that cycle's start by 16 h unless
+    we're already past it (off window), in which case it's 16 h after `next_on`.
+    """
+    anchor = now.replace(
+        hour=start_t.hour, minute=start_t.minute, second=start_t.second, microsecond=0
+    )
+    most_recent_start = anchor if anchor <= now else anchor - timedelta(days=1)
+    next_on = anchor if anchor > now else anchor + timedelta(days=1)
+    next_off = most_recent_start + timedelta(hours=CYCLE_ON_HOURS)
+    if next_off <= now:
+        next_off = next_on + timedelta(hours=CYCLE_ON_HOURS)
+    return next_on, next_off
+
+
+class AukNextLightOnSensor(AukEntity, SensorEntity):
+    """Timestamp of the next light-on transition, recomputed each coordinator update."""
+
+    _attr_translation_key = "next_light_on"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "next_light_on")
+
+    @property
+    def native_value(self) -> datetime | None:
+        start = self.coordinator.data.cycle_on_time
+        if start is None:
+            return None
+        return _next_transitions(start, dt_util.now())[0]
+
+
+class AukNextLightOffSensor(AukEntity, SensorEntity):
+    """Timestamp of the next light-off transition, recomputed each coordinator update."""
+
+    _attr_translation_key = "next_light_off"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "next_light_off")
+
+    @property
+    def native_value(self) -> datetime | None:
+        start = self.coordinator.data.cycle_on_time
+        if start is None:
+            return None
+        return _next_transitions(start, dt_util.now())[1]

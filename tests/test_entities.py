@@ -115,3 +115,53 @@ def test_cycle_progress_none_when_unset():
     from custom_components.auk_mini2.sensor import AukCycleProgressSensor
 
     assert AukCycleProgressSensor(make_time_coordinator(None)).native_value is None
+
+
+def test_next_transitions_in_on_window():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.sensor import _next_transitions
+
+    next_on, next_off = _next_transitions(time(6, 0), datetime(2026, 7, 29, 14, 0))
+    assert next_on == datetime(2026, 7, 30, 6, 0)
+    assert next_off == datetime(2026, 7, 29, 22, 0)
+
+
+def test_next_transitions_in_off_window():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.sensor import _next_transitions
+
+    next_on, next_off = _next_transitions(time(6, 0), datetime(2026, 7, 29, 23, 0))
+    assert next_on == datetime(2026, 7, 30, 6, 0)
+    assert next_off == datetime(2026, 7, 30, 22, 0)
+
+
+def test_next_transitions_before_todays_start():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.sensor import _next_transitions
+
+    next_on, next_off = _next_transitions(time(6, 0), datetime(2026, 7, 29, 5, 0))
+    assert next_on == datetime(2026, 7, 29, 6, 0)
+    assert next_off == datetime(2026, 7, 29, 22, 0)
+
+
+def test_next_transitions_overnight_cycle():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.sensor import _next_transitions
+
+    next_on, next_off = _next_transitions(time(14, 0), datetime(2026, 7, 29, 2, 0))
+    assert next_on == datetime(2026, 7, 29, 14, 0)
+    assert next_off == datetime(2026, 7, 29, 6, 0)
+
+
+def test_next_light_on_off_none_when_unset():
+    from custom_components.auk_mini2.sensor import (
+        AukNextLightOffSensor,
+        AukNextLightOnSensor,
+    )
+
+    assert AukNextLightOnSensor(make_time_coordinator(None)).native_value is None
+    assert AukNextLightOffSensor(make_time_coordinator(None)).native_value is None

@@ -43,6 +43,12 @@
     "sensor": {
       "cycle_progress": {
         "name": "Light cycle progress"
+      },
+      "next_light_on": {
+        "name": "Next light on"
+      },
+      "next_light_off": {
+        "name": "Next light off"
       }
     }
   }
