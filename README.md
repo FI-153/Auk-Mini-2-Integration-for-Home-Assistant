@@ -1,6 +1,6 @@
 # Auk Mini 2 Integration for Home Assistant
 
-<img src="brand/logo.png" alt="Auk Mini 2 smart garden" width="360">
+<img src="brand/logo.png" alt="AUK logo" width="225">
 
 Local Bluetooth (BLE) control of the [Auk Mini 2](https://www.auk.com/products/auk-mini-2)
 smart garden. No cloud, no account.
