@@ -39,6 +39,11 @@
       "sync_clock": {
         "name": "Sync clock"
       }
+    },
+    "sensor": {
+      "cycle_progress": {
+        "name": "Light cycle progress"
+      }
     }
   }
 }

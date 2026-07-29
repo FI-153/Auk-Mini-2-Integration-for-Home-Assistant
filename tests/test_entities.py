@@ -94,3 +94,24 @@ async def test_cycle_finish_set_value_wraps_midnight():
     coordinator.device.set_schedule.reset_mock()
     await finish.async_set_value(time(6, 0))
     coordinator.device.set_schedule.assert_awaited_once_with(time(14, 0))
+
+
+def test_cycle_progress_math():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.sensor import _progress
+
+    # daytime cycle: start 06:00 -> finish 22:00
+    assert _progress(time(6, 0), datetime(2026, 7, 29, 14, 0)) == 50
+    assert _progress(time(6, 0), datetime(2026, 7, 29, 5, 0)) == 0
+    assert _progress(time(6, 0), datetime(2026, 7, 29, 23, 0)) == 100
+    # overnight cycle: start 14:00 -> finish 06:00 next day
+    assert _progress(time(14, 0), datetime(2026, 7, 30, 2, 0)) == 75
+    assert _progress(time(14, 0), datetime(2026, 7, 29, 15, 0)) == 6
+    assert _progress(time(14, 0), datetime(2026, 7, 29, 13, 0)) == 100
+
+
+def test_cycle_progress_none_when_unset():
+    from custom_components.auk_mini2.sensor import AukCycleProgressSensor
+
+    assert AukCycleProgressSensor(make_time_coordinator(None)).native_value is None
