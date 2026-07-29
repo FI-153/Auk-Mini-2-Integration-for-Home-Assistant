@@ -271,3 +271,87 @@ class AukMini2:
             raise AukProtocolError(
                 f"schedule readback mismatch: device has {readback}, wanted {value}"
             )
+
+    # --- connection lifecycle ------------------------------------------------
+
+    async def _connect(self) -> None:
+        self._buffer = b""
+        self._lines = asyncio.Queue()
+        client = await establish_connection(
+            BleakClientWithServiceCache,
+            self._ble_device,
+            self.address,
+            disconnected_callback=self._on_disconnect,
+            ble_device_callback=lambda: self._ble_device,
+        )
+        await client.start_notify(NOTIFY_UUID, self._handle_notify)
+        self._client = client
+        self._disconnected = asyncio.Event()
+        self._fire_callbacks()
+
+    def _on_disconnect(self, _client) -> None:
+        _LOGGER.debug("%s: disconnected", self.address)
+        self._disconnected.set()
+        self._fire_callbacks()
+
+    async def _disconnect(self) -> None:
+        client = self._client
+        self._client = None
+        if client is not None:
+            with suppress(Exception):
+                await client.disconnect()
+        self._fire_callbacks()
+
+    async def _refresh(self) -> None:
+        await self.read_state()
+        await self.read_cycle_on_time()
+
+    async def start(self) -> None:
+        """Connect (raising on failure) and keep the connection alive."""
+        await self._connect()
+        await self._refresh()
+        await self.sync_clock()
+        self._run_task = asyncio.get_running_loop().create_task(self._maintain())
+
+    async def _maintain(self) -> None:
+        """Reconnect on disconnect (with backoff); re-sync the clock daily."""
+        while True:
+            try:
+                async with asyncio.timeout(CLOCK_SYNC_INTERVAL):
+                    await self._disconnected.wait()
+            except TimeoutError:
+                with suppress(AukError):
+                    await self.sync_clock()
+                continue
+            self._client = None
+            self._fire_callbacks()
+            delay = RECONNECT_MIN_DELAY
+            while True:
+                try:
+                    await self._connect()
+                    await self._refresh()
+                    await self.sync_clock()
+                    break
+                except Exception as err:  # noqa: BLE001 — any BLE failure just retries
+                    _LOGGER.debug(
+                        "%s: reconnect failed (%s), retrying in %.0fs",
+                        self.address, err, delay,
+                    )
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, RECONNECT_MAX_DELAY)
+
+    async def stop(self) -> None:
+        if self._run_task is not None:
+            self._run_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._run_task
+            self._run_task = None
+        await self._disconnect()
+
+    async def test_connection(self) -> None:
+        """One-shot probe for the config flow: connect, read, disconnect."""
+        await self._connect()
+        try:
+            await self.read_state()
+        finally:
+            await self._disconnect()
