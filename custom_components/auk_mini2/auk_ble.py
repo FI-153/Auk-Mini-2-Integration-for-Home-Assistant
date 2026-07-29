@@ -9,6 +9,7 @@ uppercase hex byte pairs. The device echoes every accepted write.
 Timestamps are 4-byte big-endian Unix epoch of the naive local wall-clock
 reinterpreted as UTC (the device has no timezone concept).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -78,9 +79,9 @@ def decode_wallclock(operand: str) -> datetime:
     raw = bytes.fromhex(operand.replace(" ", ""))
     if len(raw) != 4:
         raise ValueError(f"expected 4 bytes, got {len(raw)}")
-    return datetime.fromtimestamp(
-        int.from_bytes(raw, "big"), tz=timezone.utc
-    ).replace(tzinfo=None)
+    return datetime.fromtimestamp(int.from_bytes(raw, "big"), tz=timezone.utc).replace(
+        tzinfo=None
+    )
 
 
 def parse_line(line: str) -> tuple[str, str] | None:
@@ -193,9 +194,7 @@ class AukMini2:
                     while True:
                         line = await self._lines.get()
                         matched = (
-                            (line == expected)
-                            if exact
-                            else line.startswith(expected)
+                            (line == expected) if exact else line.startswith(expected)
                         )
                         if matched:
                             return line
@@ -263,9 +262,7 @@ class AukMini2:
                 exact=True,
             )
         except AukError as err:
-            raise AukProtocolError(
-                f"clock synced, schedule unchanged: {err}"
-            ) from err
+            raise AukProtocolError(f"clock synced, schedule unchanged: {err}") from err
         readback = await self.read_cycle_on_time()
         if (readback.hour, readback.minute) != (value.hour, value.minute):
             raise AukProtocolError(
@@ -335,7 +332,9 @@ class AukMini2:
                 except Exception as err:  # noqa: BLE001 — any BLE failure just retries
                     _LOGGER.debug(
                         "%s: reconnect failed (%s), retrying in %.0fs",
-                        self.address, err, delay,
+                        self.address,
+                        err,
+                        delay,
                     )
                     await asyncio.sleep(delay)
                     delay = min(delay * 2, RECONNECT_MAX_DELAY)

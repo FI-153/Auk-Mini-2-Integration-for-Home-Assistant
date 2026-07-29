@@ -1,4 +1,5 @@
 """Daily light-cycle start time (the 16h/8h ratio is fixed by the device)."""
+
 from __future__ import annotations
 
 from datetime import time

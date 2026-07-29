@@ -1,4 +1,5 @@
 """Entity mapping logic (pure — mocked coordinator, no HA setup)."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -25,9 +26,7 @@ def test_options_match_strings_json():
     import json
     from pathlib import Path
 
-    strings = json.loads(
-        Path("custom_components/auk_mini2/strings.json").read_text()
-    )
+    strings = json.loads(Path("custom_components/auk_mini2/strings.json").read_text())
     ui_states = set(strings["entity"]["select"]["garden_light"]["state"])
     # HA's ABCCachedProperties metaclass turns a class-body `_attr_options`
     # into a descriptor, so read the public `options` off an instance.

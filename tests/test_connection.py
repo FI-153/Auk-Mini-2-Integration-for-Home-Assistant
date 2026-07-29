@@ -1,4 +1,5 @@
 """Connection lifecycle: start/refresh/stop, reconnect, one-shot probe."""
+
 from __future__ import annotations
 
 import asyncio

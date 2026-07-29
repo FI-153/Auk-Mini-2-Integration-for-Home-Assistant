@@ -1,4 +1,5 @@
 """Codec tests — the timestamp encoding is the highest-risk logic in the repo."""
+
 from datetime import datetime
 
 import pytest

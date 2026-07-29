@@ -1,4 +1,5 @@
 """The safe schedule sequence: clock sync -> write -> echo -> readback."""
+
 from __future__ import annotations
 
 from datetime import datetime, time

@@ -215,6 +215,7 @@ git commit -m "feat: scaffold auk_mini2 custom integration (manifest, strings, H
 `tests/test_codec.py`:
 ```python
 """Codec tests — the timestamp encoding is the highest-risk logic in the repo."""
+
 from datetime import datetime
 
 import pytest
@@ -297,6 +298,7 @@ uppercase hex byte pairs. The device echoes every accepted write.
 Timestamps are 4-byte big-endian Unix epoch of the naive local wall-clock
 reinterpreted as UTC (the device has no timezone concept).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -366,9 +368,9 @@ def decode_wallclock(operand: str) -> datetime:
     raw = bytes.fromhex(operand.replace(" ", ""))
     if len(raw) != 4:
         raise ValueError(f"expected 4 bytes, got {len(raw)}")
-    return datetime.fromtimestamp(
-        int.from_bytes(raw, "big"), tz=timezone.utc
-    ).replace(tzinfo=None)
+    return datetime.fromtimestamp(int.from_bytes(raw, "big"), tz=timezone.utc).replace(
+        tzinfo=None
+    )
 
 
 def parse_line(line: str) -> tuple[str, str] | None:
@@ -414,6 +416,7 @@ The responder is a callable (command_line: str) -> list[str]; returned lines
 are injected back through the real notification path so framing, parsing and
 matching are all exercised.
 """
+
 from __future__ import annotations
 
 from datetime import timezone
@@ -471,6 +474,7 @@ def device():
 `tests/test_protocol.py`:
 ```python
 """Framing, request/response matching, and light-state operations."""
+
 from __future__ import annotations
 
 import pytest
@@ -521,10 +525,8 @@ async def test_read_state(device):
 
 async def test_read_cycle_on_time(device):
     dev, client = device
-    client.responder = (
-        lambda cmd: ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"]
-        if cmd == "LIGHT_CYCLE_ON_TIME READ"
-        else []
+    client.responder = lambda cmd: (
+        ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"] if cmd == "LIGHT_CYCLE_ON_TIME READ" else []
     )
     value = await dev.read_cycle_on_time()
     assert (value.hour, value.minute, value.second) == (1, 46, 40)
@@ -664,9 +666,7 @@ class AukMini2:
                     while True:
                         line = await self._lines.get()
                         matched = (
-                            (line == expected)
-                            if exact
-                            else line.startswith(expected)
+                            (line == expected) if exact else line.startswith(expected)
                         )
                         if matched:
                             return line
@@ -734,6 +734,7 @@ git commit -m "feat: AukMini2 client — framing, echo-verified requests, light 
 `tests/test_schedule.py`:
 ```python
 """The safe schedule sequence: clock sync -> write -> echo -> readback."""
+
 from __future__ import annotations
 
 from datetime import datetime, time
@@ -822,48 +823,50 @@ Expected: FAIL — `AttributeError` (methods don't exist yet).
 - [ ] **Step 3: Append the methods to `AukMini2`**
 
 ```python
-    # --- clock & schedule ----------------------------------------------------
+# --- clock & schedule ----------------------------------------------------
 
-    def _now(self) -> datetime:
-        """Naive local wall-clock now (separate method so tests can patch it)."""
-        return datetime.now(self._tz).replace(tzinfo=None)
 
-    async def sync_clock(self) -> None:
-        operand = encode_wallclock(self._now().replace(microsecond=0))
-        await self._request(f"TIME WRITE {operand}", f"TIME {operand}", exact=True)
+def _now(self) -> datetime:
+    """Naive local wall-clock now (separate method so tests can patch it)."""
+    return datetime.now(self._tz).replace(tzinfo=None)
 
-    def _next_occurrence(self, value: time) -> datetime:
-        """Anchor a time-of-day to its next occurrence (today if still ahead)."""
-        now = self._now()
-        anchor = datetime.combine(now.date(), value)
-        if anchor <= now:
-            anchor += timedelta(days=1)
-        return anchor
 
-    async def set_schedule(self, value: time) -> None:
-        """Sync clock -> write cycle anchor -> echo check -> readback verify.
+async def sync_clock(self) -> None:
+    operand = encode_wallclock(self._now().replace(microsecond=0))
+    await self._request(f"TIME WRITE {operand}", f"TIME {operand}", exact=True)
 
-        The sequence is non-atomic by nature (aukctl README): a failure after
-        the clock sync leaves the clock synced but the schedule unchanged, and
-        the error says exactly that.
-        """
-        await self.sync_clock()
-        operand = encode_wallclock(self._next_occurrence(value))
-        try:
-            await self._request(
-                f"LIGHT_CYCLE_ON_TIME WRITE {operand}",
-                f"LIGHT_CYCLE_ON_TIME {operand}",
-                exact=True,
-            )
-        except AukError as err:
-            raise AukProtocolError(
-                f"clock synced, schedule unchanged: {err}"
-            ) from err
-        readback = await self.read_cycle_on_time()
-        if (readback.hour, readback.minute) != (value.hour, value.minute):
-            raise AukProtocolError(
-                f"schedule readback mismatch: device has {readback}, wanted {value}"
-            )
+
+def _next_occurrence(self, value: time) -> datetime:
+    """Anchor a time-of-day to its next occurrence (today if still ahead)."""
+    now = self._now()
+    anchor = datetime.combine(now.date(), value)
+    if anchor <= now:
+        anchor += timedelta(days=1)
+    return anchor
+
+
+async def set_schedule(self, value: time) -> None:
+    """Sync clock -> write cycle anchor -> echo check -> readback verify.
+
+    The sequence is non-atomic by nature (aukctl README): a failure after
+    the clock sync leaves the clock synced but the schedule unchanged, and
+    the error says exactly that.
+    """
+    await self.sync_clock()
+    operand = encode_wallclock(self._next_occurrence(value))
+    try:
+        await self._request(
+            f"LIGHT_CYCLE_ON_TIME WRITE {operand}",
+            f"LIGHT_CYCLE_ON_TIME {operand}",
+            exact=True,
+        )
+    except AukError as err:
+        raise AukProtocolError(f"clock synced, schedule unchanged: {err}") from err
+    readback = await self.read_cycle_on_time()
+    if (readback.hour, readback.minute) != (value.hour, value.minute):
+        raise AukProtocolError(
+            f"schedule readback mismatch: device has {readback}, wanted {value}"
+        )
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -895,6 +898,7 @@ git commit -m "feat: clock sync and echo/readback-verified schedule sequence"
 `tests/test_connection.py`:
 ```python
 """Connection lifecycle: start/refresh/stop, reconnect, one-shot probe."""
+
 from __future__ import annotations
 
 import asyncio
@@ -991,89 +995,99 @@ Expected: FAIL — `AttributeError: 'AukMini2' object has no attribute 'start'`.
 - [ ] **Step 3: Append the methods to `AukMini2`**
 
 ```python
-    # --- connection lifecycle ------------------------------------------------
+# --- connection lifecycle ------------------------------------------------
 
-    async def _connect(self) -> None:
-        self._buffer = b""
-        self._lines = asyncio.Queue()
-        client = await establish_connection(
-            BleakClientWithServiceCache,
-            self._ble_device,
-            self.address,
-            disconnected_callback=self._on_disconnect,
-            ble_device_callback=lambda: self._ble_device,
-        )
-        await client.start_notify(NOTIFY_UUID, self._handle_notify)
-        self._client = client
-        self._disconnected = asyncio.Event()
-        self._fire_callbacks()
 
-    def _on_disconnect(self, _client) -> None:
-        _LOGGER.debug("%s: disconnected", self.address)
-        self._disconnected.set()
-        self._fire_callbacks()
+async def _connect(self) -> None:
+    self._buffer = b""
+    self._lines = asyncio.Queue()
+    client = await establish_connection(
+        BleakClientWithServiceCache,
+        self._ble_device,
+        self.address,
+        disconnected_callback=self._on_disconnect,
+        ble_device_callback=lambda: self._ble_device,
+    )
+    await client.start_notify(NOTIFY_UUID, self._handle_notify)
+    self._client = client
+    self._disconnected = asyncio.Event()
+    self._fire_callbacks()
 
-    async def _disconnect(self) -> None:
-        client = self._client
+
+def _on_disconnect(self, _client) -> None:
+    _LOGGER.debug("%s: disconnected", self.address)
+    self._disconnected.set()
+    self._fire_callbacks()
+
+
+async def _disconnect(self) -> None:
+    client = self._client
+    self._client = None
+    if client is not None:
+        with suppress(Exception):
+            await client.disconnect()
+    self._fire_callbacks()
+
+
+async def _refresh(self) -> None:
+    await self.read_state()
+    await self.read_cycle_on_time()
+
+
+async def start(self) -> None:
+    """Connect (raising on failure) and keep the connection alive."""
+    await self._connect()
+    await self._refresh()
+    await self.sync_clock()
+    self._run_task = asyncio.get_running_loop().create_task(self._maintain())
+
+
+async def _maintain(self) -> None:
+    """Reconnect on disconnect (with backoff); re-sync the clock daily."""
+    while True:
+        try:
+            async with asyncio.timeout(CLOCK_SYNC_INTERVAL):
+                await self._disconnected.wait()
+        except TimeoutError:
+            with suppress(AukError):
+                await self.sync_clock()
+            continue
         self._client = None
-        if client is not None:
-            with suppress(Exception):
-                await client.disconnect()
         self._fire_callbacks()
-
-    async def _refresh(self) -> None:
-        await self.read_state()
-        await self.read_cycle_on_time()
-
-    async def start(self) -> None:
-        """Connect (raising on failure) and keep the connection alive."""
-        await self._connect()
-        await self._refresh()
-        await self.sync_clock()
-        self._run_task = asyncio.get_running_loop().create_task(self._maintain())
-
-    async def _maintain(self) -> None:
-        """Reconnect on disconnect (with backoff); re-sync the clock daily."""
+        delay = RECONNECT_MIN_DELAY
         while True:
             try:
-                async with asyncio.timeout(CLOCK_SYNC_INTERVAL):
-                    await self._disconnected.wait()
-            except TimeoutError:
-                with suppress(AukError):
-                    await self.sync_clock()
-                continue
-            self._client = None
-            self._fire_callbacks()
-            delay = RECONNECT_MIN_DELAY
-            while True:
-                try:
-                    await self._connect()
-                    await self._refresh()
-                    await self.sync_clock()
-                    break
-                except Exception as err:  # noqa: BLE001 — any BLE failure just retries
-                    _LOGGER.debug(
-                        "%s: reconnect failed (%s), retrying in %.0fs",
-                        self.address, err, delay,
-                    )
-                    await asyncio.sleep(delay)
-                    delay = min(delay * 2, RECONNECT_MAX_DELAY)
+                await self._connect()
+                await self._refresh()
+                await self.sync_clock()
+                break
+            except Exception as err:  # noqa: BLE001 — any BLE failure just retries
+                _LOGGER.debug(
+                    "%s: reconnect failed (%s), retrying in %.0fs",
+                    self.address,
+                    err,
+                    delay,
+                )
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, RECONNECT_MAX_DELAY)
 
-    async def stop(self) -> None:
-        if self._run_task is not None:
-            self._run_task.cancel()
-            with suppress(asyncio.CancelledError):
-                await self._run_task
-            self._run_task = None
+
+async def stop(self) -> None:
+    if self._run_task is not None:
+        self._run_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await self._run_task
+        self._run_task = None
+    await self._disconnect()
+
+
+async def test_connection(self) -> None:
+    """One-shot probe for the config flow: connect, read, disconnect."""
+    await self._connect()
+    try:
+        await self.read_state()
+    finally:
         await self._disconnect()
-
-    async def test_connection(self) -> None:
-        """One-shot probe for the config flow: connect, read, disconnect."""
-        await self._connect()
-        try:
-            await self.read_state()
-        finally:
-            await self._disconnect()
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -1105,6 +1119,7 @@ git commit -m "feat: always-on connection with auto-reconnect, daily clock sync,
 `custom_components/auk_mini2/config_flow.py`:
 ```python
 """Config flow: Bluetooth discovery + manual pick, with a connection probe."""
+
 from __future__ import annotations
 
 from datetime import timezone
@@ -1203,6 +1218,7 @@ class AukMini2ConfigFlow(ConfigFlow, domain=DOMAIN):
 `tests/test_config_flow.py`:
 ```python
 """Config flow smoke tests (mocked bluetooth — no radio)."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -1333,6 +1349,7 @@ Push: AukMini2 fires a callback on every device notification.
 Poll: every 15 min re-read over the open connection — catches the device's
 daily auto-revert of dim/off if it isn't announced.
 """
+
 from __future__ import annotations
 
 import logging
@@ -1388,6 +1405,7 @@ class AukCoordinator(DataUpdateCoordinator[AukState]):
 `custom_components/auk_mini2/entity.py`:
 ```python
 """Shared entity base: device info + availability tied to the connection."""
+
 from __future__ import annotations
 
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
@@ -1425,6 +1443,7 @@ class AukEntity(CoordinatorEntity[AukCoordinator]):
 
 Protocol reverse-engineered by xraysight/aukctl (MIT).
 """
+
 from __future__ import annotations
 
 import logging
@@ -1511,6 +1530,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool
 `tests/test_coordinator.py`:
 ```python
 """Coordinator: push path and poll-while-disconnected."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
@@ -1593,6 +1613,7 @@ git commit -m "feat: coordinator, entity base, and integration setup/teardown"
 `custom_components/auk_mini2/select.py`:
 ```python
 """Garden light: full / dim / off — 1:1 with the device's LC_STATE."""
+
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
@@ -1638,6 +1659,7 @@ class AukLightSelect(AukEntity, SelectEntity):
 `custom_components/auk_mini2/time.py`:
 ```python
 """Daily light-cycle start time (the 16h/8h ratio is fixed by the device)."""
+
 from __future__ import annotations
 
 from datetime import time
@@ -1683,6 +1705,7 @@ class AukCycleStartTime(AukEntity, TimeEntity):
 `custom_components/auk_mini2/button.py`:
 ```python
 """Manual device-clock resync (no NTP on the device; it drifts)."""
+
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -1725,6 +1748,7 @@ class AukSyncClockButton(AukEntity, ButtonEntity):
 `tests/test_entities.py`:
 ```python
 """Entity mapping logic (pure — mocked coordinator, no HA setup)."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock
@@ -1751,9 +1775,7 @@ def test_options_match_strings_json():
     import json
     from pathlib import Path
 
-    strings = json.loads(
-        Path("custom_components/auk_mini2/strings.json").read_text()
-    )
+    strings = json.loads(Path("custom_components/auk_mini2/strings.json").read_text())
     ui_states = set(strings["entity"]["select"]["garden_light"]["state"])
     assert ui_states == set(AukLightSelect._attr_options)
 ```

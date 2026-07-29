@@ -1,4 +1,5 @@
 """Framing, request/response matching, and light-state operations."""
+
 from __future__ import annotations
 
 import pytest
@@ -49,10 +50,8 @@ async def test_read_state(device):
 
 async def test_read_cycle_on_time(device):
     dev, client = device
-    client.responder = (
-        lambda cmd: ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"]
-        if cmd == "LIGHT_CYCLE_ON_TIME READ"
-        else []
+    client.responder = lambda cmd: (
+        ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"] if cmd == "LIGHT_CYCLE_ON_TIME READ" else []
     )
     value = await dev.read_cycle_on_time()
     assert (value.hour, value.minute, value.second) == (1, 46, 40)

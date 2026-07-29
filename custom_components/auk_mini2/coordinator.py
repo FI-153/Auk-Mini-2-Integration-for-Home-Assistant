@@ -4,6 +4,7 @@ Push: AukMini2 fires a callback on every device notification.
 Poll: every 15 min re-read over the open connection — catches the device's
 daily auto-revert of dim/off if it isn't announced.
 """
+
 from __future__ import annotations
 
 import logging

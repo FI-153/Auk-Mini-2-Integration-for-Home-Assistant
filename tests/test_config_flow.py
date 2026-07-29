@@ -1,4 +1,5 @@
 """Config flow smoke tests (mocked bluetooth — no radio)."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch

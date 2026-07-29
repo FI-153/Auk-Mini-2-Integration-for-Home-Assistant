@@ -1,4 +1,5 @@
 """Manual device-clock resync (no NTP on the device; it drifts)."""
+
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity

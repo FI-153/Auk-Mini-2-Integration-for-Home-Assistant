@@ -4,6 +4,7 @@ The responder is a callable (command_line: str) -> list[str]; returned lines
 are injected back through the real notification path so framing, parsing and
 matching are all exercised.
 """
+
 from __future__ import annotations
 
 from datetime import timezone

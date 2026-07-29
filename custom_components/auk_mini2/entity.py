@@ -1,4 +1,5 @@
 """Shared entity base: device info + availability tied to the connection."""
+
 from __future__ import annotations
 
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo

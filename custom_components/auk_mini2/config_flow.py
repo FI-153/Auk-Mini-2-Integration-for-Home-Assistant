@@ -1,4 +1,5 @@
 """Config flow: Bluetooth discovery + manual pick, with a connection probe."""
+
 from __future__ import annotations
 
 from datetime import timezone

@@ -1,4 +1,5 @@
 """Garden light: full / dim / off — 1:1 with the device's LC_STATE."""
+
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
