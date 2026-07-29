@@ -228,3 +228,46 @@ class AukMini2:
             return decode_wallclock(operand).time()
         except ValueError as err:
             raise AukProtocolError(f"bad cycle time in {line!r}") from err
+
+    # --- clock & schedule ----------------------------------------------------
+
+    def _now(self) -> datetime:
+        """Naive local wall-clock now (separate method so tests can patch it)."""
+        return datetime.now(self._tz).replace(tzinfo=None)
+
+    async def sync_clock(self) -> None:
+        operand = encode_wallclock(self._now().replace(microsecond=0))
+        await self._request(f"TIME WRITE {operand}", f"TIME {operand}", exact=True)
+
+    def _next_occurrence(self, value: time) -> datetime:
+        """Anchor a time-of-day to its next occurrence (today if still ahead)."""
+        now = self._now()
+        anchor = datetime.combine(now.date(), value)
+        if anchor <= now:
+            anchor += timedelta(days=1)
+        return anchor
+
+    async def set_schedule(self, value: time) -> None:
+        """Sync clock -> write cycle anchor -> echo check -> readback verify.
+
+        The sequence is non-atomic by nature (aukctl README): a failure after
+        the clock sync leaves the clock synced but the schedule unchanged, and
+        the error says exactly that.
+        """
+        await self.sync_clock()
+        operand = encode_wallclock(self._next_occurrence(value))
+        try:
+            await self._request(
+                f"LIGHT_CYCLE_ON_TIME WRITE {operand}",
+                f"LIGHT_CYCLE_ON_TIME {operand}",
+                exact=True,
+            )
+        except AukError as err:
+            raise AukProtocolError(
+                f"clock synced, schedule unchanged: {err}"
+            ) from err
+        readback = await self.read_cycle_on_time()
+        if (readback.hour, readback.minute) != (value.hour, value.minute):
+            raise AukProtocolError(
+                f"schedule readback mismatch: device has {readback}, wanted {value}"
+            )
