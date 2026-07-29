@@ -1,7 +1,7 @@
 """Push-fed coordinator with a slow poll fallback.
 
 Push: AukMini2 fires a callback on every device notification.
-Poll: every 15 min re-read over the open connection — catches the device's
+Poll: every 5 min re-read over the open connection — catches the device's
 daily auto-revert of dim/off if it isn't announced.
 """
 
@@ -19,7 +19,7 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
-POLL_INTERVAL = timedelta(minutes=15)
+POLL_INTERVAL = timedelta(minutes=5)
 
 type AukConfigEntry = ConfigEntry[AukCoordinator]
 
