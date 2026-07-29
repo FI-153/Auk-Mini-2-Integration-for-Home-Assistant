@@ -1,4 +1,4 @@
-"""Garden light: full / dim / off — 1:1 with the device's LC_STATE."""
+"""Light intensity: full / dim (turning off lives on the light entity)."""
 
 from __future__ import annotations
 
@@ -21,11 +21,12 @@ async def async_setup_entry(
 
 
 class AukLightSelect(AukEntity, SelectEntity):
-    """The three light states. dim/off are daily overrides — the device
-    reverts to full at the next cycle boundary and the entity follows."""
+    """Intensity only; no selection while the light is off. dim is a daily
+    override — the device reverts to full at the next cycle boundary and the
+    entity follows. Picking an intensity while off turns the light on."""
 
     _attr_translation_key = "light_intensity"
-    _attr_options = ["full", "dim", "off"]
+    _attr_options = ["full", "dim"]
 
     def __init__(self, coordinator) -> None:
         # Key stays "garden_light": renaming it would orphan existing installs'
@@ -35,7 +36,9 @@ class AukLightSelect(AukEntity, SelectEntity):
     @property
     def current_option(self) -> str | None:
         state = self.coordinator.data.light
-        return state.name.lower() if state is not None else None
+        if state is None or state is AukLightState.OFF:
+            return None
+        return state.name.lower()
 
     async def async_select_option(self, option: str) -> None:
         try:

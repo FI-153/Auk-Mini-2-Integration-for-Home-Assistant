@@ -11,11 +11,11 @@ from custom_components.auk_mini2.select import AukLightSelect
 from custom_components.auk_mini2.time import AukCycleFinishTime
 
 
-def make_coordinator(light):
+def make_coordinator(light, last_intensity=None):
     coordinator = MagicMock()
     coordinator.device.address = "AA:BB:CC:DD:EE:FF"
     coordinator.device.set_state = AsyncMock()
-    coordinator.data = AukState(light=light)
+    coordinator.data = AukState(light=light, last_intensity=last_intensity)
     return coordinator
 
 
@@ -30,7 +30,8 @@ def make_time_coordinator(cycle_on_time):
 def test_current_option_maps_state():
     assert AukLightSelect(make_coordinator(AukLightState.FULL)).current_option == "full"
     assert AukLightSelect(make_coordinator(AukLightState.DIM)).current_option == "dim"
-    assert AukLightSelect(make_coordinator(AukLightState.OFF)).current_option == "off"
+    # off is not an intensity — the light entity owns on/off
+    assert AukLightSelect(make_coordinator(AukLightState.OFF)).current_option is None
     assert AukLightSelect(make_coordinator(None)).current_option is None
 
 
@@ -60,6 +61,16 @@ async def test_light_turn_on_off():
     coordinator.device.set_state.reset_mock()
     await light.async_turn_off()
     coordinator.device.set_state.assert_awaited_once_with(AukLightState.OFF)
+
+
+async def test_light_turn_on_restores_last_intensity():
+    light = AukLight(
+        coordinator := make_coordinator(
+            AukLightState.OFF, last_intensity=AukLightState.DIM
+        )
+    )
+    await light.async_turn_on()
+    coordinator.device.set_state.assert_awaited_once_with(AukLightState.DIM)
 
 
 def test_cycle_finish_native_value_wraps_midnight():

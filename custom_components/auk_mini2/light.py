@@ -1,4 +1,4 @@
-"""The garden light as a light entity: on/off only (full brightness on `on`)."""
+"""The garden light as a light entity: on/off, restoring the last intensity."""
 
 from __future__ import annotations
 
@@ -24,7 +24,8 @@ async def async_setup_entry(
 
 class AukLight(AukEntity, LightEntity):
     """Primary entity. `dim` reads as on — use the Light intensity select to
-    pick between full and dim; turning on here always goes to full."""
+    pick between full and dim; turning on restores the last intensity seen
+    (full if none is known yet, e.g. right after a restart)."""
 
     _attr_name = None  # primary entity: takes the device name
     _attr_color_mode = ColorMode.ONOFF
@@ -39,7 +40,7 @@ class AukLight(AukEntity, LightEntity):
         return state is not AukLightState.OFF if state is not None else None
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._set(AukLightState.FULL)
+        await self._set(self.coordinator.data.last_intensity or AukLightState.FULL)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._set(AukLightState.OFF)

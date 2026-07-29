@@ -65,6 +65,9 @@ class AukState:
 
     light: AukLightState | None = None
     cycle_on_time: time | None = None
+    # Last non-off light state seen — lets a turn-on restore the previous
+    # intensity. In-memory only; defaults to full after a restart.
+    last_intensity: AukLightState | None = None
 
 
 def encode_wallclock(value: datetime) -> str:
@@ -163,6 +166,8 @@ class AukMini2:
             if key == "LC_STATE" and operand:
                 with suppress(ValueError):
                     self.state.light = AukLightState(operand)
+                    if self.state.light is not AukLightState.OFF:
+                        self.state.last_intensity = self.state.light
             elif key == "LIGHT_CYCLE_ON_TIME" and operand:
                 with suppress(ValueError):
                     self.state.cycle_on_time = decode_wallclock(operand).time()

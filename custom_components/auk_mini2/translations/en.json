@@ -23,8 +23,7 @@
         "name": "Light intensity",
         "state": {
           "full": "Full",
-          "dim": "Dim",
-          "off": "Off"
+          "dim": "Dim"
         }
       }
     },

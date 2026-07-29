@@ -48,6 +48,14 @@ async def test_read_state(device):
     assert await dev.read_state() is AukLightState.OFF
 
 
+async def test_last_intensity_survives_turning_off(device):
+    dev, _client = device
+    dev._handle_notify(None, bytearray(b"LC_STATE 02\n"))
+    dev._handle_notify(None, bytearray(b"LC_STATE 03\n"))
+    assert dev.state.light is AukLightState.OFF
+    assert dev.state.last_intensity is AukLightState.DIM
+
+
 async def test_read_cycle_on_time(device):
     dev, client = device
     client.responder = lambda cmd: (
