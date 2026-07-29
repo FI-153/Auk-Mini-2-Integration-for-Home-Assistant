@@ -19,7 +19,7 @@ from .coordinator import AukConfigEntry, AukCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = [Platform.BUTTON, Platform.SELECT, Platform.TIME]
+PLATFORMS = [Platform.BUTTON, Platform.LIGHT, Platform.SELECT, Platform.TIME]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool:

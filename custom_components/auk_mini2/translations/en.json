@@ -19,8 +19,8 @@
   },
   "entity": {
     "select": {
-      "garden_light": {
-        "name": "Garden light",
+      "light_intensity": {
+        "name": "Light intensity",
         "state": {
           "full": "Full",
           "dim": "Dim",

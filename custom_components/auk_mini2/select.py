@@ -24,10 +24,12 @@ class AukLightSelect(AukEntity, SelectEntity):
     """The three light states. dim/off are daily overrides — the device
     reverts to full at the next cycle boundary and the entity follows."""
 
-    _attr_translation_key = "garden_light"
+    _attr_translation_key = "light_intensity"
     _attr_options = ["full", "dim", "off"]
 
     def __init__(self, coordinator) -> None:
+        # Key stays "garden_light": renaming it would orphan existing installs'
+        # entity registry entries.
         super().__init__(coordinator, "garden_light")
 
     @property
