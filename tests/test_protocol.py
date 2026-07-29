@@ -1,0 +1,83 @@
+"""Framing, request/response matching, and light-state operations."""
+from __future__ import annotations
+
+import pytest
+
+import custom_components.auk_mini2.auk_ble as auk_ble
+from custom_components.auk_mini2.auk_ble import (
+    AukConnectionError,
+    AukLightState,
+    AukProtocolError,
+)
+
+from .conftest import echo_responder
+
+
+async def test_fragmented_notifications_reassemble(device):
+    dev, _client = device
+    dev._handle_notify(None, bytearray(b"LC_ST"))
+    dev._handle_notify(None, bytearray(b"ATE 01\nLIGHT_CYCLE"))
+    assert dev.state.light is AukLightState.FULL
+    dev._handle_notify(None, bytearray(b"_ON_TIME 3B 9A CA 00\n"))
+    assert dev.state.cycle_on_time is not None
+
+
+async def test_unsolicited_notification_fires_callback(device):
+    dev, _client = device
+    seen = []
+    cancel = dev.register_callback(lambda: seen.append(dev.state.light))
+    dev._handle_notify(None, bytearray(b"LC_STATE 02\n"))
+    assert seen == [AukLightState.DIM]
+    cancel()
+    dev._handle_notify(None, bytearray(b"LC_STATE 01\n"))
+    assert len(seen) == 1
+
+
+async def test_set_state_writes_and_verifies_echo(device):
+    dev, client = device
+    client.responder = echo_responder
+    await dev.set_state(AukLightState.DIM)
+    assert client.writes == ["LC_STATE WRITE 02"]
+    assert dev.state.light is AukLightState.DIM
+
+
+async def test_read_state(device):
+    dev, client = device
+    client.responder = lambda cmd: ["LC_STATE 03"] if cmd == "LC_STATE READ" else []
+    assert await dev.read_state() is AukLightState.OFF
+
+
+async def test_read_cycle_on_time(device):
+    dev, client = device
+    client.responder = (
+        lambda cmd: ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"]
+        if cmd == "LIGHT_CYCLE_ON_TIME READ"
+        else []
+    )
+    value = await dev.read_cycle_on_time()
+    assert (value.hour, value.minute, value.second) == (1, 46, 40)
+
+
+async def test_no_response_times_out(device, monkeypatch):
+    dev, client = device
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+    client.responder = lambda cmd: []
+    with pytest.raises(AukProtocolError):
+        await dev.set_state(AukLightState.FULL)
+
+
+async def test_not_connected_raises(device):
+    dev, _client = device
+    dev._client = None
+    with pytest.raises(AukConnectionError):
+        await dev.read_state()
+
+
+async def test_stale_matching_line_is_drained(device, monkeypatch):
+    """A stale line that WOULD match must not satisfy a new request."""
+    dev, client = device
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+    dev._handle_notify(None, bytearray(b"LC_STATE 01\n"))  # stale, pre-request
+    client.responder = lambda cmd: []  # device stays silent
+    with pytest.raises(AukProtocolError):
+        await dev.set_state(AukLightState.FULL)

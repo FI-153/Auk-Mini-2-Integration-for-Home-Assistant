@@ -90,3 +90,141 @@ def parse_line(line: str) -> tuple[str, str] | None:
         return None
     key, _, operand = line.partition(" ")
     return key, operand.strip()
+
+
+class AukMini2:
+    """Always-connected client for one Auk Mini 2.
+
+    The device accepts exactly one BLE client; while this class is connected
+    the official Auk app cannot see the device (deliberate design choice).
+    """
+
+    def __init__(self, ble_device: BLEDevice, tz: tzinfo) -> None:
+        self._ble_device = ble_device
+        self._tz = tz
+        self._client: BleakClient | None = None
+        self._lock = asyncio.Lock()
+        self._buffer = b""
+        self._lines: asyncio.Queue[str] = asyncio.Queue()
+        self._callbacks: list[Callable[[], None]] = []
+        self._run_task: asyncio.Task[None] | None = None
+        self._disconnected = asyncio.Event()
+        self.state = AukState()
+
+    @property
+    def address(self) -> str:
+        return self._ble_device.address
+
+    @property
+    def connected(self) -> bool:
+        return self._client is not None and self._client.is_connected
+
+    def set_ble_device_and_advertisement_data(self, device, advertisement) -> None:
+        """HA feeds fresh BLEDevices so reconnects use the best current route."""
+        self._ble_device = device
+
+    def register_callback(self, cb: Callable[[], None]) -> Callable[[], None]:
+        self._callbacks.append(cb)
+
+        def _cancel() -> None:
+            self._callbacks.remove(cb)
+
+        return _cancel
+
+    def _fire_callbacks(self) -> None:
+        for cb in list(self._callbacks):
+            try:
+                cb()
+            except Exception:
+                _LOGGER.exception("state callback failed")
+
+    # --- framing -----------------------------------------------------------
+
+    def _handle_notify(self, _char, data: bytearray) -> None:
+        self._buffer += bytes(data)
+        if len(self._buffer) > FRAME_CAP:
+            _LOGGER.warning("notification buffer overflow, resetting")
+            self._buffer = b""
+            return
+        while b"\n" in self._buffer:
+            raw, _, self._buffer = self._buffer.partition(b"\n")
+            line = raw.decode("ascii", errors="replace").strip()
+            if line:
+                self._handle_line(line)
+
+    def _handle_line(self, line: str) -> None:
+        """Every line — solicited or not — updates state and wakes waiters."""
+        _LOGGER.debug("%s: <- %s", self.address, line)
+        parsed = parse_line(line)
+        if parsed is not None:
+            key, operand = parsed
+            if key == "LC_STATE" and operand:
+                with suppress(ValueError):
+                    self.state.light = AukLightState(operand)
+            elif key == "LIGHT_CYCLE_ON_TIME" and operand:
+                with suppress(ValueError):
+                    self.state.cycle_on_time = decode_wallclock(operand).time()
+        self._lines.put_nowait(line)
+        self._fire_callbacks()
+
+    # --- request/response --------------------------------------------------
+
+    async def _drain(self) -> None:
+        """Discard queued lines until QUIET_WINDOW of silence (aukctl pattern)."""
+        while True:
+            try:
+                async with asyncio.timeout(QUIET_WINDOW):
+                    await self._lines.get()
+            except TimeoutError:
+                return
+
+    async def _request(self, command: str, expected: str, exact: bool) -> str:
+        async with self._lock:
+            client = self._client
+            if client is None or not client.is_connected:
+                raise AukConnectionError(f"{self.address}: not connected")
+            await self._drain()
+            _LOGGER.debug("%s: -> %s", self.address, command)
+            await client.write_gatt_char(
+                WRITE_UUID, f"{command}\n".encode("ascii"), response=True
+            )
+            try:
+                async with asyncio.timeout(RESPONSE_TIMEOUT):
+                    while True:
+                        line = await self._lines.get()
+                        matched = (
+                            (line == expected)
+                            if exact
+                            else line.startswith(expected)
+                        )
+                        if matched:
+                            return line
+            except TimeoutError:
+                raise AukProtocolError(
+                    f"{self.address}: no matching response to {command!r}"
+                ) from None
+
+    # --- operations ---------------------------------------------------------
+
+    async def read_state(self) -> AukLightState:
+        line = await self._request("LC_STATE READ", "LC_STATE ", exact=False)
+        operand = line.partition(" ")[2]
+        try:
+            return AukLightState(operand)
+        except ValueError as err:
+            raise AukProtocolError(f"unknown light state {operand!r}") from err
+
+    async def set_state(self, value: AukLightState) -> None:
+        await self._request(
+            f"LC_STATE WRITE {value.value}", f"LC_STATE {value.value}", exact=True
+        )
+
+    async def read_cycle_on_time(self) -> time:
+        line = await self._request(
+            "LIGHT_CYCLE_ON_TIME READ", "LIGHT_CYCLE_ON_TIME ", exact=False
+        )
+        operand = line.partition(" ")[2]
+        try:
+            return decode_wallclock(operand).time()
+        except ValueError as err:
+            raise AukProtocolError(f"bad cycle time in {line!r}") from err
