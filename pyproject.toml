@@ -1,0 +1,38 @@
+[project]
+name = "auk-mini2-integration"
+version = "0.1.0"
+description = "Auk Mini 2 integration for Home Assistant — local Bluetooth (BLE) control of the Auk smart garden"
+requires-python = ">=3.13.2,<3.14"
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    # Pinned: brings in homeassistant itself; the bluetooth pins below are
+    # HA's own for exactly this version — bump them together.
+    "pytest-homeassistant-custom-component==0.13.316",
+    "ruff",
+    # Importing homeassistant.components.bluetooth in tests pulls in that
+    # component's own requirements (and, via `usb`, aiousbwatcher). Pinned to
+    # what HA itself declares — unpinned upgrades drag in a cryptography that
+    # breaks the install. manifest.json still ships requirements: [] on purpose.
+    "bleak==2.1.1",
+    "bleak-retry-connector==4.4.3",
+    "bluetooth-adapters==2.1.0",
+    "bluetooth-auto-recovery==1.5.3",
+    "bluetooth-data-tools==1.28.4",
+    "dbus-fast==3.1.2",
+    "habluetooth==5.8.0",
+    "aiousbwatcher==1.1.1",
+    "pyserial==3.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
