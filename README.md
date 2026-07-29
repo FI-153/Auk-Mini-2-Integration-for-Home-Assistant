@@ -1,36 +1,30 @@
-# Auk Mini 2 — Home Assistant integration
+# Auk Mini 2 Integration for Home Assistant
 
 Local Bluetooth (BLE) control of the [Auk Mini 2](https://www.auk.com/products/auk-mini-2)
-smart garden from Home Assistant. No cloud, no account — the device is BLE-only.
+smart garden. No cloud, no account.
+
+## Installation (HACS)
+
+1. In HACS, open **⋮ → Custom repositories** and add
+   `https://github.com/FI-153/Auk-Mini-2-Integration-for-Home-Assistant`
+   with type **Integration**.
+2. Search for **Auk Mini 2** in HACS and download it.
+3. Restart Home Assistant — the device is discovered automatically when it is
+   in Bluetooth range.
 
 ## Entities
 
-| Entity | Type | What it does |
-|---|---|---|
-| Garden light | `select` | `full` / `dim` / `off` — mirrors the device's three light states |
-| Light cycle start | `time` | Daily light-cycle start (the 16 h on / 8 h off ratio is fixed by the device) |
-| Sync clock | `button` | Re-sync the device clock (it has no NTP and drifts) |
+Garden light (`select`: full / dim / off) · Light cycle start (`time`) ·
+Sync clock (`button`).
 
-## Install
-
-HACS → Custom repositories → add this repo as an Integration, then add the
-"Auk Mini 2" integration in Home Assistant. The device is auto-discovered when
-Bluetooth hears its advertisement.
-
-## Caveats
-
-- **The Auk app and this integration cannot connect at the same time.** The
-  integration holds the connection; disable the config entry to hand the device
-  back to the app.
-- `dim`/`off` are daily overrides — the device itself reverts to full at the
-  next light-cycle boundary. Entities reflect what the device actually does.
+> The integration holds the BLE connection, so the Auk app cannot see the
+> device while it runs. Disable the config entry to hand the device back to
+> the app.
 
 ## Acknowledgements
 
-- **[`xraysight/aukctl`](https://github.com/xraysight/aukctl)** (MIT) — this
-  integration exists because aukctl reverse-engineered and published the
-  Auk Mini 2 BLE protocol. Thank you!
-- Architecture modeled on Home Assistant core's `led_ble` and `yalexs_ble`
-  integrations.
+[`xraysight/aukctl`](https://github.com/xraysight/aukctl) (MIT)
+reverse-engineered and published the Auk Mini 2 BLE protocol this integration
+builds on.
 
 Not affiliated with, endorsed by, or supported by Auk Eco AS.
