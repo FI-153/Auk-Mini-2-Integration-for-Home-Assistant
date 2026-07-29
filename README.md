@@ -17,9 +17,13 @@ smart garden. No cloud, no account.
 Garden light (`select`: full / dim / off) · Light cycle start (`time`) ·
 Sync clock (`button`).
 
-> The integration holds the BLE connection, so the Auk app cannot see the
-> device while it runs. Disable the config entry to hand the device back to
-> the app.
+## Pairing with the Auk app
+
+If the device is already registered in the Auk app, the integration cannot
+find or connect to it. In the app, go to **Settings → Remove Device**, then
+add the device in Home Assistant — all commands will work. You can then
+re-add the device in the Auk app; both the app and Home Assistant stay
+connected at the same time.
 
 ## Acknowledgements
 
