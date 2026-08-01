@@ -24,7 +24,7 @@ _LOGGER = logging.getLogger(__name__)
 # accept a connection (e.g. still holding the previous session's link after
 # an abrupt restart) raises ConfigEntryNotReady instead, and HA keeps
 # retrying in the background while boot proceeds.
-SETUP_TIMEOUT = 30.0
+SETUP_TIMEOUT = 10.0
 
 PLATFORMS = [
     Platform.BUTTON,
