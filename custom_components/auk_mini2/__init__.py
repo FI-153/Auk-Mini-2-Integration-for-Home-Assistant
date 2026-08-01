@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.match import ADDRESS, BluetoothCallbackMatcher
 from homeassistant.const import CONF_ADDRESS, EVENT_HOMEASSISTANT_STOP, Platform
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from .auk_ble import AukMini2
@@ -20,11 +20,13 @@ from .coordinator import AukConfigEntry, AukCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-# Bound how long setup may block HA bootstrap. A device that is slow to
-# accept a connection (e.g. still holding the previous session's link after
-# an abrupt restart) raises ConfigEntryNotReady instead, and HA keeps
-# retrying in the background while boot proceeds.
-SETUP_TIMEOUT = 10.0
+# Bound how long setup may block. During HA bootstrap the budget is tight so
+# a device that is slow to accept a connection (e.g. still holding the
+# previous session's link after an abrupt restart) never delays boot; the
+# background retries that follow run while HA is up, where a longer window
+# just means one quiet attempt instead of several noisy ones.
+SETUP_TIMEOUT_BOOT = 10.0
+SETUP_TIMEOUT = 45.0
 
 PLATFORMS = [
     Platform.BUTTON,
@@ -70,12 +72,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool:
     )
 
     coordinator = AukCoordinator(hass, entry, device)
+    timeout = SETUP_TIMEOUT if hass.state is CoreState.running else SETUP_TIMEOUT_BOOT
     try:
-        async with asyncio.timeout(SETUP_TIMEOUT):
+        async with asyncio.timeout(timeout):
             await device.start()
     except TimeoutError as err:
         raise ConfigEntryNotReady(
-            f"Auk Mini 2 {address} did not connect within {SETUP_TIMEOUT:.0f}s;"
+            f"Auk Mini 2 {address} did not connect within {timeout:.0f}s;"
             " retrying in the background"
         ) from err
     except Exception as err:
