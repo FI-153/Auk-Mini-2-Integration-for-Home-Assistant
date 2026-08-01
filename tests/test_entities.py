@@ -190,24 +190,22 @@ async def test_light_and_select_in_auto_follow_schedule(monkeypatch):
         dt_util, "now", lambda: datetime(2026, 8, 1, 14, 0, tzinfo=timezone.utc)
     )
     assert AukLight(coordinator).is_on is True
-    assert AukLightSelect(coordinator).current_option == "full"
+    assert AukLightSelect(coordinator).current_option == "auto"
 
     monkeypatch.setattr(
         dt_util, "now", lambda: datetime(2026, 8, 1, 23, 0, tzinfo=timezone.utc)
     )
     assert AukLight(coordinator).is_on is False
-    assert AukLightSelect(coordinator).current_option is None
+    assert AukLightSelect(coordinator).current_option == "auto"
 
 
 def test_light_in_auto_without_schedule_is_unknown():
     coordinator = make_coordinator(AukLightState.AUTO)
     assert AukLight(coordinator).is_on is None
-    assert AukLightSelect(coordinator).current_option is None
+    assert AukLightSelect(coordinator).current_option == "auto"
 
 
-async def test_set_auto_button_sends_auto():
-    from custom_components.auk_mini2.button import AukSetAutoButton
-
+async def test_select_auto_sends_auto():
     coordinator = make_coordinator(AukLightState.OFF)
-    await AukSetAutoButton(coordinator).async_press()
+    await AukLightSelect(coordinator).async_select_option("auto")
     coordinator.device.set_state.assert_awaited_once_with(AukLightState.AUTO)

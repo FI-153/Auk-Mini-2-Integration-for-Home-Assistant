@@ -1,4 +1,8 @@
-"""Light intensity: full / dim (turning off lives on the light entity)."""
+"""Light mode: auto (follow the daily cycle) / full / dim.
+
+Turning off lives on the light entity. `auto` writes LC_STATE 00, which the
+device accepts (verified on real hardware) to clear any manual override.
+"""
 
 from __future__ import annotations
 
@@ -7,9 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from homeassistant.util import dt as dt_util
-
-from .auk_ble import AukError, AukLightState, in_on_window
+from .auk_ble import AukError, AukLightState
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -23,12 +25,13 @@ async def async_setup_entry(
 
 
 class AukLightSelect(AukEntity, SelectEntity):
-    """Intensity only; no selection while the light is off. dim is a daily
-    override — the device reverts to full at the next cycle boundary and the
-    entity follows. Picking an intensity while off turns the light on."""
+    """auto follows the daily cycle; full/dim are manual overrides that the
+    device itself reverts to auto at the next cycle boundary. No selection
+    while the light is manually off. Picking an option while off turns the
+    light back on (or hands it back to the schedule, for auto)."""
 
     _attr_translation_key = "light_intensity"
-    _attr_options = ["full", "dim"]
+    _attr_options = ["auto", "full", "dim"]
 
     def __init__(self, coordinator) -> None:
         # Key stays "garden_light": renaming it would orphan existing installs'
@@ -37,16 +40,7 @@ class AukLightSelect(AukEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        data = self.coordinator.data
-        state = data.light
-        if state is AukLightState.AUTO:
-            # In auto the light runs at normal (full) intensity during the
-            # on-window; outside it the light is off, so no intensity.
-            if data.cycle_on_time is not None and in_on_window(
-                data.cycle_on_time, dt_util.now().replace(tzinfo=None)
-            ):
-                return "full"
-            return None
+        state = self.coordinator.data.light
         if state is None or state is AukLightState.OFF:
             return None
         return state.name.lower()

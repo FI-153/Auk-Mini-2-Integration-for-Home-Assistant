@@ -22,6 +22,7 @@
       "light_intensity": {
         "name": "Light intensity",
         "state": {
+          "auto": "Auto",
           "full": "Full",
           "dim": "Dim"
         }
@@ -38,9 +39,6 @@
     "button": {
       "sync_clock": {
         "name": "Sync clock"
-      },
-      "set_auto": {
-        "name": "Set light to auto"
       }
     },
     "sensor": {
