@@ -86,3 +86,54 @@ async def test_test_connection_probe(connectable):
     await dev.test_connection()
     assert not dev.connected
     assert "LC_STATE READ" in clients[0].writes
+
+
+async def test_start_disconnects_on_refresh_failure(monkeypatch):
+    """A failure after connect must not leak the device's single client slot."""
+    dev = AukMini2(FakeBLEDevice(), timezone.utc)
+    clients: list[FakeClient] = []
+
+    async def fake_establish_connection(klass, ble_device, name, **kwargs):
+        client = FakeClient(dev)  # no responder: every request times out
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(auk_ble, "establish_connection", fake_establish_connection)
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+    with pytest.raises(auk_ble.AukProtocolError):
+        await dev.start()
+    assert clients[0].is_connected is False
+
+
+async def test_reconnect_failure_disconnects_before_retry(monkeypatch):
+    """A silent device mid-boot must not leave a zombie connection behind."""
+    dev = AukMini2(FakeBLEDevice(), timezone.utc)
+    clients: list[FakeClient] = []
+
+    async def fake_establish_connection(klass, ble_device, name, **kwargs):
+        client = FakeClient(dev)
+        # the first reconnect attempt (clients[1]) stays silent, like the
+        # device booting at the cycle boundary; all others behave.
+        if len(clients) != 1:
+            client.responder = make_responder()
+        clients.append(client)
+        return client
+
+    monkeypatch.setattr(auk_ble, "establish_connection", fake_establish_connection)
+    monkeypatch.setattr(auk_ble, "RECONNECT_MIN_DELAY", 0.01)
+    monkeypatch.setattr(auk_ble, "RECONNECT_MAX_DELAY", 0.02)
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+
+    await dev.start()
+    try:
+        clients[0].is_connected = False
+        dev._on_disconnect(clients[0])
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if len(clients) >= 3 and dev.connected:
+                break
+        assert len(clients) >= 3
+        assert dev.connected
+        assert clients[1].is_connected is False  # failed attempt was torn down
+    finally:
+        await dev.stop()

@@ -88,3 +88,11 @@ async def test_stale_matching_line_is_drained(device, monkeypatch):
     client.responder = lambda cmd: []  # device stays silent
     with pytest.raises(AukProtocolError):
         await dev.set_state(AukLightState.FULL)
+
+
+async def test_read_state_unknown_operand_is_tolerated(device):
+    """The device reports LC_STATE 00 while waking at the cycle boundary."""
+    dev, client = device
+    client.responder = lambda cmd: ["LC_STATE 00"] if cmd == "LC_STATE READ" else []
+    assert await dev.read_state() is None
+    assert dev.state.light is None  # unknown operand never overwrites state

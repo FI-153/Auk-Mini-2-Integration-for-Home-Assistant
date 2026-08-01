@@ -211,13 +211,18 @@ class AukMini2:
 
     # --- operations ---------------------------------------------------------
 
-    async def read_state(self) -> AukLightState:
+    async def read_state(self) -> AukLightState | None:
         line = await self._request("LC_STATE READ", "LC_STATE ", exact=False)
         operand = line.partition(" ")[2]
         try:
             return AukLightState(operand)
-        except ValueError as err:
-            raise AukProtocolError(f"unknown light state {operand!r}") from err
+        except ValueError:
+            # The device reports transitional states outside the documented
+            # protocol (e.g. "00" while waking at the cycle boundary). Treat
+            # as momentarily unknown: keep the last known state and let the
+            # next poll or notification settle it.
+            _LOGGER.debug("%s: unrecognized light state %r", self.address, operand)
+            return None
 
     async def set_state(self, value: AukLightState) -> None:
         await self._request(
@@ -287,7 +292,12 @@ class AukMini2:
             disconnected_callback=self._on_disconnect,
             ble_device_callback=lambda: self._ble_device,
         )
-        await client.start_notify(NOTIFY_UUID, self._handle_notify)
+        try:
+            await client.start_notify(NOTIFY_UUID, self._handle_notify)
+        except BaseException:
+            with suppress(Exception):
+                await client.disconnect()
+            raise
         self._client = client
         self._disconnected = asyncio.Event()
         self._fire_callbacks()
@@ -312,8 +322,14 @@ class AukMini2:
     async def start(self) -> None:
         """Connect (raising on failure) and keep the connection alive."""
         await self._connect()
-        await self._refresh()
-        await self.sync_clock()
+        try:
+            await self._refresh()
+            await self.sync_clock()
+        except BaseException:
+            # The Auk accepts a single client: a leaked connection locks
+            # ourselves (and the app) out until the device resets.
+            await self._disconnect()
+            raise
         self._run_task = asyncio.get_running_loop().create_task(self._maintain())
 
     async def _maintain(self) -> None:
@@ -336,6 +352,7 @@ class AukMini2:
                     await self.sync_clock()
                     break
                 except Exception as err:  # noqa: BLE001 — any BLE failure just retries
+                    await self._disconnect()
                     _LOGGER.debug(
                         "%s: reconnect failed (%s), retrying in %.0fs",
                         self.address,
