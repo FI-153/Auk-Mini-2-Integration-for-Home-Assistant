@@ -5,6 +5,7 @@ Protocol reverse-engineered by xraysight/aukctl (MIT).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from zoneinfo import ZoneInfo
 
@@ -18,6 +19,12 @@ from .auk_ble import AukMini2
 from .coordinator import AukConfigEntry, AukCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+# Bound how long setup may block HA bootstrap. A device that is slow to
+# accept a connection (e.g. still holding the previous session's link after
+# an abrupt restart) raises ConfigEntryNotReady instead, and HA keeps
+# retrying in the background while boot proceeds.
+SETUP_TIMEOUT = 30.0
 
 PLATFORMS = [
     Platform.BUTTON,
@@ -64,7 +71,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool:
 
     coordinator = AukCoordinator(hass, entry, device)
     try:
-        await device.start()
+        async with asyncio.timeout(SETUP_TIMEOUT):
+            await device.start()
+    except TimeoutError as err:
+        raise ConfigEntryNotReady(
+            f"Auk Mini 2 {address} did not connect within {SETUP_TIMEOUT:.0f}s;"
+            " retrying in the background"
+        ) from err
     except Exception as err:
         raise ConfigEntryNotReady(
             f"Could not connect to Auk Mini 2 {address}: {err}"
