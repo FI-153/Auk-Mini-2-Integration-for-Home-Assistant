@@ -38,6 +38,9 @@
     "button": {
       "sync_clock": {
         "name": "Sync clock"
+      },
+      "set_auto": {
+        "name": "Set light to auto"
       }
     },
     "sensor": {

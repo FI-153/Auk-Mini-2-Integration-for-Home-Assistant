@@ -203,3 +203,11 @@ def test_light_in_auto_without_schedule_is_unknown():
     coordinator = make_coordinator(AukLightState.AUTO)
     assert AukLight(coordinator).is_on is None
     assert AukLightSelect(coordinator).current_option is None
+
+
+async def test_set_auto_button_sends_auto():
+    from custom_components.auk_mini2.button import AukSetAutoButton
+
+    coordinator = make_coordinator(AukLightState.OFF)
+    await AukSetAutoButton(coordinator).async_press()
+    coordinator.device.set_state.assert_awaited_once_with(AukLightState.AUTO)
