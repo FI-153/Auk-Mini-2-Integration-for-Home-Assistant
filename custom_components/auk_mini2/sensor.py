@@ -9,7 +9,7 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -29,6 +29,7 @@ async def async_setup_entry(
             AukCycleProgressSensor(entry.runtime_data),
             AukNextLightOnSensor(entry.runtime_data),
             AukNextLightOffSensor(entry.runtime_data),
+            AukClockDriftSensor(entry.runtime_data),
         ]
     )
 
@@ -120,3 +121,23 @@ class AukNextLightOffSensor(AukEntity, SensorEntity):
         if start is None:
             return None
         return _next_transitions(start, dt_util.now())[1]
+
+
+class AukClockDriftSensor(AukEntity, SensorEntity):
+    """Device clock minus local wall-clock (positive = device runs fast).
+
+    The device has no NTP; we already re-sync daily, this shows how far it
+    wanders between syncs. Refreshed on every poll via TIME READ."""
+
+    _attr_translation_key = "clock_drift"
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "clock_drift")
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.data.clock_drift

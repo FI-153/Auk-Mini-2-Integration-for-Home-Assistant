@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .auk_ble import AukError, AukLightState
+from .auk_ble import AukError, AukGrowthMode, AukLightState
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -21,7 +21,12 @@ async def async_setup_entry(
     entry: AukConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([AukLightSelect(entry.runtime_data)])
+    async_add_entities(
+        [
+            AukLightSelect(entry.runtime_data),
+            AukGrowthModeSelect(entry.runtime_data),
+        ]
+    )
 
 
 class AukLightSelect(AukEntity, SelectEntity):
@@ -50,3 +55,25 @@ class AukLightSelect(AukEntity, SelectEntity):
             await self.coordinator.device.set_state(AukLightState[option.upper()])
         except AukError as err:
             raise HomeAssistantError(f"Failed to set light: {err}") from err
+
+
+class AukGrowthModeSelect(AukEntity, SelectEntity):
+    """Herbs & Salads / Fruit & Veggies / Slow — the MODE verb, discovered
+    by probing (scripts/probe_verbs.py) and mapped on real hardware."""
+
+    _attr_translation_key = "growth_mode"
+    _attr_options = ["herbs", "fruit", "slow"]
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "growth_mode")
+
+    @property
+    def current_option(self) -> str | None:
+        mode = self.coordinator.data.growth_mode
+        return mode.name.lower() if mode is not None else None
+
+    async def async_select_option(self, option: str) -> None:
+        try:
+            await self.coordinator.device.set_mode(AukGrowthMode[option.upper()])
+        except AukError as err:
+            raise HomeAssistantError(f"Failed to set growth mode: {err}") from err

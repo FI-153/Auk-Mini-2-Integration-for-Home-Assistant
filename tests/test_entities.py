@@ -209,3 +209,45 @@ async def test_select_auto_sends_auto():
     coordinator = make_coordinator(AukLightState.OFF)
     await AukLightSelect(coordinator).async_select_option("auto")
     coordinator.device.set_state.assert_awaited_once_with(AukLightState.AUTO)
+
+
+def test_growth_mode_select_mapping():
+    from custom_components.auk_mini2.auk_ble import AukGrowthMode
+    from custom_components.auk_mini2.select import AukGrowthModeSelect
+
+    coordinator = make_coordinator(None)
+    coordinator.data.growth_mode = AukGrowthMode.FRUIT
+    assert AukGrowthModeSelect(coordinator).current_option == "fruit"
+    coordinator.data.growth_mode = None
+    assert AukGrowthModeSelect(coordinator).current_option is None
+
+
+async def test_growth_mode_select_sends_mode():
+    from unittest.mock import AsyncMock
+
+    from custom_components.auk_mini2.auk_ble import AukGrowthMode
+    from custom_components.auk_mini2.select import AukGrowthModeSelect
+
+    coordinator = make_coordinator(None)
+    coordinator.device.set_mode = AsyncMock()
+    await AukGrowthModeSelect(coordinator).async_select_option("slow")
+    coordinator.device.set_mode.assert_awaited_once_with(AukGrowthMode.SLOW)
+
+
+def test_growth_mode_options_match_strings_json():
+    import json
+    from pathlib import Path
+
+    from custom_components.auk_mini2.select import AukGrowthModeSelect
+
+    strings = json.loads(Path("custom_components/auk_mini2/strings.json").read_text())
+    ui_states = set(strings["entity"]["select"]["growth_mode"]["state"])
+    assert ui_states == set(AukGrowthModeSelect(make_coordinator(None)).options)
+
+
+def test_clock_drift_sensor():
+    from custom_components.auk_mini2.sensor import AukClockDriftSensor
+
+    coordinator = make_time_coordinator(None)
+    coordinator.data.clock_drift = -42
+    assert AukClockDriftSensor(coordinator).native_value == -42

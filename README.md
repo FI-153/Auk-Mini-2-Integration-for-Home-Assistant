@@ -19,7 +19,9 @@ smart garden. No cloud, no account.
 Auk Mini 2 (`light`: on / off, restores the last intensity) ·
 Light mode (`select`: auto / full / dim) · Light cycle start (`time`) ·
 Light cycle finish (`time`) · Light cycle progress (`sensor`: %) ·
-Next light on / Next light off (`sensor`) · Sync clock (`button`).
+Next light on / Next light off (`sensor`) ·
+Growth mode (`select`: Herbs & Salads / Fruit & Veggies / Slow) ·
+Sync clock (`button`) · Clock drift (`sensor`, diagnostic).
 
 ## Pairing with the Auk app
 

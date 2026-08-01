@@ -19,6 +19,12 @@ def make_responder():
             return ["LC_STATE 01"]
         if command == "LIGHT_CYCLE_ON_TIME READ":
             return ["LIGHT_CYCLE_ON_TIME 3B 9A CA 00"]
+        if command == "MODE READ":
+            return ["MODE 00"]
+        if command == "TIME READ":
+            return ["TIME 3B 9A CA 00 00 00 00 00 00 00 00 00"]
+        if command == "FW_VERSION READ":
+            return ["FW_VERSION 01 00 00 00"]
         return echo_responder(command)
 
     return responder

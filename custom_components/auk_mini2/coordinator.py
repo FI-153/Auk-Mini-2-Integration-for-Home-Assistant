@@ -50,6 +50,8 @@ class AukCoordinator(DataUpdateCoordinator[AukState]):
         try:
             await self.device.read_state()
             await self.device.read_cycle_on_time()
+            await self.device.read_mode()
+            await self.device.read_device_time()
         except AukError as err:
             raise UpdateFailed(str(err)) from err
         return self.device.state

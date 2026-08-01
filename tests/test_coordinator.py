@@ -27,6 +27,8 @@ def make_device():
     device.connected = True
     device.read_state = AsyncMock(return_value=AukLightState.FULL)
     device.read_cycle_on_time = AsyncMock()
+    device.read_mode = AsyncMock()
+    device.read_device_time = AsyncMock()
     return device
 
 

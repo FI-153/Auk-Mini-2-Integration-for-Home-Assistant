@@ -26,6 +26,14 @@
           "full": "Full",
           "dim": "Dim"
         }
+      },
+      "growth_mode": {
+        "name": "Growth mode",
+        "state": {
+          "herbs": "Herbs & Salads",
+          "fruit": "Fruit & Veggies",
+          "slow": "Slow"
+        }
       }
     },
     "time": {
@@ -50,6 +58,9 @@
       },
       "next_light_off": {
         "name": "Next light off"
+      },
+      "clock_drift": {
+        "name": "Clock drift"
       }
     }
   }

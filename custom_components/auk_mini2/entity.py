@@ -22,6 +22,7 @@ class AukEntity(CoordinatorEntity[AukCoordinator]):
             name="Auk Mini 2",
             manufacturer="Auk Eco AS",
             model="Mini 2",
+            sw_version=coordinator.device.state.fw_version,
         )
 
     @property

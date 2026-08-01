@@ -7,6 +7,7 @@ import pytest
 import custom_components.auk_mini2.auk_ble as auk_ble
 from custom_components.auk_mini2.auk_ble import (
     AukConnectionError,
+    AukGrowthMode,
     AukLightState,
     AukProtocolError,
 )
@@ -112,3 +113,44 @@ async def test_auto_does_not_clobber_last_intensity(device):
     dev._handle_notify(None, bytearray(b"LC_STATE 00\n"))
     assert dev.state.light is AukLightState.AUTO
     assert dev.state.last_intensity is AukLightState.DIM
+
+
+async def test_err_response_fails_fast(device):
+    dev, client = device
+    client.responder = lambda cmd: ["ERR 04"]
+    with pytest.raises(AukProtocolError, match="ERR 04"):
+        await dev.set_state(AukLightState.FULL)
+
+
+async def test_read_and_set_mode(device):
+    dev, client = device
+    client.responder = lambda cmd: ["MODE 01"] if cmd == "MODE READ" else []
+    assert await dev.read_mode() is AukGrowthMode.FRUIT
+    assert dev.state.growth_mode is AukGrowthMode.FRUIT
+
+    from .conftest import echo_responder
+
+    client.responder = echo_responder
+    await dev.set_mode(AukGrowthMode.SLOW)
+    assert dev.state.growth_mode is AukGrowthMode.SLOW
+
+
+async def test_read_mode_tolerates_err(device):
+    dev, client = device
+    client.responder = lambda cmd: ["ERR 04"]
+    assert await dev.read_mode() is None
+
+
+async def test_time_read_updates_clock_drift(device):
+    from datetime import datetime
+
+    dev, _client = device
+    dev._now = lambda: datetime(2001, 9, 9, 1, 46, 30)  # 10 s behind the device
+    dev._handle_notify(None, bytearray(b"TIME 3B 9A CA 00 00 00 00 00 00 00 00 00\n"))
+    assert dev.state.clock_drift == 10
+
+
+async def test_fw_version_parsed(device):
+    dev, _client = device
+    dev._handle_notify(None, bytearray(b"FW_VERSION 01 00 00 00\n"))
+    assert dev.state.fw_version == "1.0.0.0"

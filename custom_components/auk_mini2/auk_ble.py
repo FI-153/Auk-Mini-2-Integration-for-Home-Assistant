@@ -66,12 +66,25 @@ class AukLightState(Enum):
     OFF = "03"
 
 
+class AukGrowthMode(Enum):
+    """MODE values, mapped on real hardware 2026-08-01 (LED colors in
+    parentheses). Both READ and WRITE are accepted; the device echoes."""
+
+    HERBS = "00"  # Herbs & Salads (green)
+    FRUIT = "01"  # Fruit & Veggies (orange)
+    SLOW = "02"  # Slow / holiday (blue)
+
+
 @dataclass
 class AukState:
     """Last known device state."""
 
     light: AukLightState | None = None
     cycle_on_time: time | None = None
+    growth_mode: AukGrowthMode | None = None
+    # Device clock minus local wall-clock, in seconds (positive = device fast).
+    clock_drift: int | None = None
+    fw_version: str | None = None
     # Last non-off light state seen — lets a turn-on restore the previous
     # intensity. In-memory only; defaults to full after a restart.
     last_intensity: AukLightState | None = None
@@ -191,6 +204,22 @@ class AukMini2:
             elif key == "LIGHT_CYCLE_ON_TIME" and operand:
                 with suppress(ValueError):
                     self.state.cycle_on_time = decode_wallclock(operand).time()
+            elif key == "MODE" and operand:
+                with suppress(ValueError):
+                    self.state.growth_mode = AukGrowthMode(operand)
+            elif key == "TIME" and operand:
+                # TIME READ answers 12 bytes (epoch + zero padding); the echo
+                # of TIME WRITE answers 4. Either way the clock is the first 4.
+                with suppress(ValueError):
+                    device_time = decode_wallclock(" ".join(operand.split()[:4]))
+                    self.state.clock_drift = round(
+                        (device_time - self._now()).total_seconds()
+                    )
+            elif key == "FW_VERSION" and operand:
+                with suppress(ValueError):
+                    self.state.fw_version = ".".join(
+                        str(int(byte, 16)) for byte in operand.split()
+                    )
         self._lines.put_nowait(line)
         self._fire_callbacks()
 
@@ -219,6 +248,12 @@ class AukMini2:
                 async with asyncio.timeout(RESPONSE_TIMEOUT):
                     while True:
                         line = await self._lines.get()
+                        if line.startswith("ERR"):
+                            # e.g. "ERR 04" for unknown verbs — fail fast
+                            # instead of waiting out the timeout.
+                            raise AukProtocolError(
+                                f"{self.address}: device rejected {command!r}: {line}"
+                            )
                         matched = (
                             (line == expected) if exact else line.startswith(expected)
                         )
@@ -256,6 +291,34 @@ class AukMini2:
             return decode_wallclock(operand).time()
         except ValueError as err:
             raise AukProtocolError(f"bad cycle time in {line!r}") from err
+
+    async def read_mode(self) -> AukGrowthMode | None:
+        """None when unsupported (older firmware answers ERR) or unmapped."""
+        try:
+            line = await self._request("MODE READ", "MODE ", exact=False)
+        except AukProtocolError as err:
+            _LOGGER.debug("%s: MODE READ failed: %s", self.address, err)
+            return None
+        operand = line.partition(" ")[2]
+        try:
+            return AukGrowthMode(operand)
+        except ValueError:
+            _LOGGER.debug("%s: unrecognized growth mode %r", self.address, operand)
+            return None
+
+    async def set_mode(self, value: AukGrowthMode) -> None:
+        await self._request(
+            f"MODE WRITE {value.value}", f"MODE {value.value}", exact=True
+        )
+
+    async def read_device_time(self) -> None:
+        """Refresh state.clock_drift (set by the TIME line handler)."""
+        with suppress(AukProtocolError):
+            await self._request("TIME READ", "TIME ", exact=False)
+
+    async def read_fw_version(self) -> None:
+        with suppress(AukProtocolError):
+            await self._request("FW_VERSION READ", "FW_VERSION ", exact=False)
 
     # --- clock & schedule ----------------------------------------------------
 
@@ -336,6 +399,9 @@ class AukMini2:
     async def _refresh(self) -> None:
         await self.read_state()
         await self.read_cycle_on_time()
+        await self.read_mode()
+        await self.read_device_time()
+        await self.read_fw_version()
 
     async def start(self) -> None:
         """Connect (raising on failure) and keep the connection alive."""
