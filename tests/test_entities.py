@@ -165,3 +165,41 @@ def test_next_light_on_off_none_when_unset():
 
     assert AukNextLightOnSensor(make_time_coordinator(None)).native_value is None
     assert AukNextLightOffSensor(make_time_coordinator(None)).native_value is None
+
+
+def test_in_on_window():
+    from datetime import datetime
+
+    from custom_components.auk_mini2.auk_ble import in_on_window
+
+    assert in_on_window(time(6, 0), datetime(2026, 8, 1, 14, 0)) is True
+    assert in_on_window(time(6, 0), datetime(2026, 8, 1, 23, 0)) is False
+    assert in_on_window(time(6, 0), datetime(2026, 8, 1, 5, 0)) is False
+    assert in_on_window(time(14, 0), datetime(2026, 8, 1, 2, 0)) is True
+
+
+async def test_light_and_select_in_auto_follow_schedule(monkeypatch):
+    from datetime import datetime, timezone
+
+    from homeassistant.util import dt as dt_util
+
+    coordinator = make_coordinator(AukLightState.AUTO)
+    coordinator.data.cycle_on_time = time(6, 0)
+
+    monkeypatch.setattr(
+        dt_util, "now", lambda: datetime(2026, 8, 1, 14, 0, tzinfo=timezone.utc)
+    )
+    assert AukLight(coordinator).is_on is True
+    assert AukLightSelect(coordinator).current_option == "full"
+
+    monkeypatch.setattr(
+        dt_util, "now", lambda: datetime(2026, 8, 1, 23, 0, tzinfo=timezone.utc)
+    )
+    assert AukLight(coordinator).is_on is False
+    assert AukLightSelect(coordinator).current_option is None
+
+
+def test_light_in_auto_without_schedule_is_unknown():
+    coordinator = make_coordinator(AukLightState.AUTO)
+    assert AukLight(coordinator).is_on is None
+    assert AukLightSelect(coordinator).current_option is None

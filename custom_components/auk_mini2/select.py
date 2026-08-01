@@ -7,7 +7,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .auk_ble import AukError, AukLightState
+from homeassistant.util import dt as dt_util
+
+from .auk_ble import AukError, AukLightState, in_on_window
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -35,7 +37,16 @@ class AukLightSelect(AukEntity, SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        state = self.coordinator.data.light
+        data = self.coordinator.data
+        state = data.light
+        if state is AukLightState.AUTO:
+            # In auto the light runs at normal (full) intensity during the
+            # on-window; outside it the light is off, so no intensity.
+            if data.cycle_on_time is not None and in_on_window(
+                data.cycle_on_time, dt_util.now().replace(tzinfo=None)
+            ):
+                return "full"
+            return None
         if state is None or state is AukLightState.OFF:
             return None
         return state.name.lower()

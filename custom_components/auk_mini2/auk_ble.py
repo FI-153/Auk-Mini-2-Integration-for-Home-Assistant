@@ -52,8 +52,15 @@ class AukProtocolError(AukError):
 
 
 class AukLightState(Enum):
-    """The three light states of LC_STATE."""
+    """LC_STATE values.
 
+    01/02/03 are manual overrides (button/app/us). 00 is not in aukctl's
+    protocol notes but is what real hardware reports when no override is
+    active and the light simply follows its daily cycle — including after
+    the device's daily reset of overrides.
+    """
+
+    AUTO = "00"
     FULL = "01"
     DIM = "02"
     OFF = "03"
@@ -86,6 +93,19 @@ def decode_wallclock(operand: str) -> datetime:
     return datetime.fromtimestamp(int.from_bytes(raw, "big"), tz=timezone.utc).replace(
         tzinfo=None
     )
+
+
+def in_on_window(start: time, now: datetime) -> bool:
+    """True if `now` falls inside the 16 h on-window anchored at `start`.
+
+    Used to derive the physical light state while the device is in AUTO.
+    """
+    anchor = now.replace(
+        hour=start.hour, minute=start.minute, second=start.second, microsecond=0
+    )
+    if anchor > now:
+        anchor -= timedelta(days=1)
+    return (now - anchor) < timedelta(hours=CYCLE_ON_HOURS)
 
 
 def parse_line(line: str) -> tuple[str, str] | None:
@@ -166,7 +186,7 @@ class AukMini2:
             if key == "LC_STATE" and operand:
                 with suppress(ValueError):
                     self.state.light = AukLightState(operand)
-                    if self.state.light is not AukLightState.OFF:
+                    if self.state.light in (AukLightState.FULL, AukLightState.DIM):
                         self.state.last_intensity = self.state.light
             elif key == "LIGHT_CYCLE_ON_TIME" and operand:
                 with suppress(ValueError):
@@ -217,10 +237,8 @@ class AukMini2:
         try:
             return AukLightState(operand)
         except ValueError:
-            # The device reports transitional states outside the documented
-            # protocol (e.g. "00" while waking at the cycle boundary). Treat
-            # as momentarily unknown: keep the last known state and let the
-            # next poll or notification settle it.
+            # Unknown future firmware states must not be fatal: keep the last
+            # known state and let the next poll or notification settle it.
             _LOGGER.debug("%s: unrecognized light state %r", self.address, operand)
             return None
 

@@ -9,7 +9,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .auk_ble import AukError, AukLightState
+from homeassistant.util import dt as dt_util
+
+from .auk_ble import AukError, AukLightState, in_on_window
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -36,8 +38,16 @@ class AukLight(AukEntity, LightEntity):
 
     @property
     def is_on(self) -> bool | None:
-        state = self.coordinator.data.light
-        return state is not AukLightState.OFF if state is not None else None
+        data = self.coordinator.data
+        state = data.light
+        if state is None:
+            return None
+        if state is AukLightState.AUTO:
+            # No override: the light follows its daily cycle.
+            if data.cycle_on_time is None:
+                return None
+            return in_on_window(data.cycle_on_time, dt_util.now().replace(tzinfo=None))
+        return state is not AukLightState.OFF
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(self.coordinator.data.last_intensity or AukLightState.FULL)

@@ -91,8 +91,24 @@ async def test_stale_matching_line_is_drained(device, monkeypatch):
 
 
 async def test_read_state_unknown_operand_is_tolerated(device):
-    """The device reports LC_STATE 00 while waking at the cycle boundary."""
+    """A future firmware state we don't know must not be fatal."""
     dev, client = device
-    client.responder = lambda cmd: ["LC_STATE 00"] if cmd == "LC_STATE READ" else []
+    client.responder = lambda cmd: ["LC_STATE 7F"] if cmd == "LC_STATE READ" else []
     assert await dev.read_state() is None
     assert dev.state.light is None  # unknown operand never overwrites state
+
+
+async def test_read_state_auto(device):
+    """LC_STATE 00 = auto: no manual override, light follows the daily cycle."""
+    dev, client = device
+    client.responder = lambda cmd: ["LC_STATE 00"] if cmd == "LC_STATE READ" else []
+    assert await dev.read_state() is AukLightState.AUTO
+    assert dev.state.light is AukLightState.AUTO
+
+
+async def test_auto_does_not_clobber_last_intensity(device):
+    dev, _client = device
+    dev._handle_notify(None, bytearray(b"LC_STATE 02\n"))
+    dev._handle_notify(None, bytearray(b"LC_STATE 00\n"))
+    assert dev.state.light is AukLightState.AUTO
+    assert dev.state.last_intensity is AukLightState.DIM
