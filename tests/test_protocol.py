@@ -154,3 +154,18 @@ async def test_fw_version_parsed(device):
     dev, _client = device
     dev._handle_notify(None, bytearray(b"FW_VERSION 01 00 00 00\n"))
     assert dev.state.fw_version == "1.0.0.0"
+
+
+async def test_request_retries_once_after_lost_response(device, monkeypatch):
+    """A single lost notification (marginal link) must not fail the request."""
+    dev, client = device
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+    calls = {"n": 0}
+
+    def flaky(cmd):
+        calls["n"] += 1
+        return [] if calls["n"] == 1 else ["LC_STATE 01"]
+
+    client.responder = flaky
+    assert await dev.read_state() is AukLightState.FULL
+    assert client.writes == ["LC_STATE READ", "LC_STATE READ"]

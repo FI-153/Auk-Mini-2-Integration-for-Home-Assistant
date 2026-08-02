@@ -33,6 +33,9 @@ NOTIFY_UUID = "3a916589-a0b1-4d38-4d38-8f8ecc94ff02"
 FRAME_CAP = 4096  # per aukctl: cap the reassembly buffer
 QUIET_WINDOW = 0.05  # drain unsolicited notifications until 50 ms of silence
 RESPONSE_TIMEOUT = 5.0
+# Marginal links occasionally lose a notification; every command is a read or
+# an absolute-value write, so re-sending is always safe.
+REQUEST_ATTEMPTS = 2
 CLOCK_SYNC_INTERVAL = 24 * 3600  # the device has no NTP and drifts
 RECONNECT_MIN_DELAY = 1.0
 RECONNECT_MAX_DELAY = 60.0
@@ -239,30 +242,45 @@ class AukMini2:
             client = self._client
             if client is None or not client.is_connected:
                 raise AukConnectionError(f"{self.address}: not connected")
-            await self._drain()
-            _LOGGER.debug("%s: -> %s", self.address, command)
-            await client.write_gatt_char(
-                WRITE_UUID, f"{command}\n".encode("ascii"), response=True
-            )
-            try:
-                async with asyncio.timeout(RESPONSE_TIMEOUT):
-                    while True:
-                        line = await self._lines.get()
-                        if line.startswith("ERR"):
-                            # e.g. "ERR 04" for unknown verbs — fail fast
-                            # instead of waiting out the timeout.
-                            raise AukProtocolError(
-                                f"{self.address}: device rejected {command!r}: {line}"
+            for attempt in range(1, REQUEST_ATTEMPTS + 1):
+                await self._drain()
+                _LOGGER.debug("%s: -> %s", self.address, command)
+                await client.write_gatt_char(
+                    WRITE_UUID, f"{command}\n".encode("ascii"), response=True
+                )
+                try:
+                    async with asyncio.timeout(RESPONSE_TIMEOUT):
+                        while True:
+                            line = await self._lines.get()
+                            if line.startswith("ERR"):
+                                # e.g. "ERR 04" for unknown verbs — fail fast
+                                # instead of waiting out the timeout.
+                                raise AukProtocolError(
+                                    f"{self.address}: device rejected"
+                                    f" {command!r}: {line}"
+                                )
+                            matched = (
+                                (line == expected)
+                                if exact
+                                else line.startswith(expected)
                             )
-                        matched = (
-                            (line == expected) if exact else line.startswith(expected)
+                            if matched:
+                                return line
+                except TimeoutError:
+                    if attempt < REQUEST_ATTEMPTS:
+                        _LOGGER.debug(
+                            "%s: no response to %r (attempt %d/%d), retrying",
+                            self.address,
+                            command,
+                            attempt,
+                            REQUEST_ATTEMPTS,
                         )
-                        if matched:
-                            return line
-            except TimeoutError:
-                raise AukProtocolError(
-                    f"{self.address}: no matching response to {command!r}"
-                ) from None
+                        continue
+                    raise AukProtocolError(
+                        f"{self.address}: no matching response to {command!r}"
+                        f" after {REQUEST_ATTEMPTS} attempts"
+                    ) from None
+            raise AssertionError("unreachable")
 
     # --- operations ---------------------------------------------------------
 
