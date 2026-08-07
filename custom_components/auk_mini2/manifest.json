@@ -7,13 +7,17 @@
       "connectable": true
     }
   ],
-  "codeowners": ["@FI-153"],
+  "codeowners": [
+    "@FI-153"
+  ],
   "config_flow": true,
-  "dependencies": ["bluetooth_adapters"],
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
   "documentation": "https://github.com/FI-153/Auk-Mini-2-Integration-for-Home-Assistant",
   "integration_type": "device",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/FI-153/Auk-Mini-2-Integration-for-Home-Assistant/issues",
   "requirements": [],
-  "version": "0.1.12"
+  "version": "0.1.13"
 }
