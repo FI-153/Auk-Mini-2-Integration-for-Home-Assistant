@@ -16,7 +16,13 @@ from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 
 from .auk_ble import AukMini2
-from .coordinator import AukConfigEntry, AukCoordinator
+from .const import DOMAIN
+from .coordinator import (
+    AukConfigEntry,
+    AukCoordinator,
+    report_reachable,
+    report_unreachable,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -47,6 +53,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool:
         # ponytail: plain message; the spec's async_address_reachability_diagnostics
         # is too new to rely on across HA versions — add it when the min HA
         # version in hacs.json guarantees the API exists.
+        report_unreachable(hass, entry, address)
         raise ConfigEntryNotReady(
             f"Auk Mini 2 {address} not found — is it in Bluetooth range?"
         )
@@ -77,15 +84,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool:
         async with asyncio.timeout(timeout):
             await device.start()
     except TimeoutError as err:
+        report_unreachable(hass, entry, address)
         raise ConfigEntryNotReady(
             f"Auk Mini 2 {address} did not connect within {timeout:.0f}s;"
             " retrying in the background"
         ) from err
     except Exception as err:
+        report_unreachable(hass, entry, address)
         raise ConfigEntryNotReady(
             f"Could not connect to Auk Mini 2 {address}: {err}"
         ) from err
 
+    report_reachable(hass, entry)
     entry.runtime_data = coordinator
     coordinator.async_set_updated_data(device.state)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -103,4 +113,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: AukConfigEntry) -> bool
     """Tear down the connection."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     await entry.runtime_data.device.stop()
+    report_reachable(hass, entry)
+    hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     return unload_ok
