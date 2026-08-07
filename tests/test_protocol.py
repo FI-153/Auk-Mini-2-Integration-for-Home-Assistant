@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from bleak.exc import BleakError
 
 import custom_components.auk_mini2.auk_ble as auk_ble
 from custom_components.auk_mini2.auk_ble import (
@@ -169,3 +170,20 @@ async def test_request_retries_once_after_lost_response(device, monkeypatch):
     client.responder = flaky
     assert await dev.read_state() is AukLightState.FULL
     assert client.writes == ["LC_STATE READ", "LC_STATE READ"]
+
+
+async def test_request_disconnects_when_write_fails(device):
+    """A GATT-level write error (sick link, e.g. ATT 0x0E "Unlikely Error")
+    must drop the connection so the maintain loop can rebuild it — holding
+    the dead link keeps the device's only slot occupied and stops it
+    advertising."""
+    dev, client = device
+
+    async def broken_write(uuid, data, response=True):
+        raise BleakError("GATT Protocol Error: Unlikely Error")
+
+    client.write_gatt_char = broken_write
+    with pytest.raises(AukConnectionError):
+        await dev.read_state()
+    assert client.is_connected is False
+    assert dev._disconnected.is_set()

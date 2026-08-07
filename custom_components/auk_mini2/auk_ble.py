@@ -22,6 +22,7 @@ from enum import Enum
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 
 _LOGGER = logging.getLogger(__name__)
@@ -245,9 +246,18 @@ class AukMini2:
             for attempt in range(1, REQUEST_ATTEMPTS + 1):
                 await self._drain()
                 _LOGGER.debug("%s: -> %s", self.address, command)
-                await client.write_gatt_char(
-                    WRITE_UUID, f"{command}\n".encode("ascii"), response=True
-                )
+                try:
+                    await client.write_gatt_char(
+                        WRITE_UUID, f"{command}\n".encode("ascii"), response=True
+                    )
+                except BleakError as err:
+                    # Sick link (seen live: ATT 0x0E on every write while the
+                    # connection stayed up). Drop it so _maintain() rebuilds
+                    # it and the device's only slot is freed meanwhile.
+                    await self._disconnect()
+                    raise AukConnectionError(
+                        f"{self.address}: write failed for {command!r}: {err}"
+                    ) from err
                 try:
                     async with asyncio.timeout(RESPONSE_TIMEOUT):
                         while True:
@@ -413,6 +423,8 @@ class AukMini2:
             with suppress(Exception):
                 await client.disconnect()
         self._fire_callbacks()
+        # Wake _maintain() even when bleak's disconnected-callback doesn't fire.
+        self._disconnected.set()
 
     async def _refresh(self) -> None:
         await self.read_state()
