@@ -63,5 +63,11 @@
         "name": "Clock drift"
       }
     }
+  },
+  "issues": {
+    "device_unreachable": {
+      "title": "Auk Mini 2 is unreachable",
+      "description": "{name} ({address}) has been unreachable for over 30 minutes. The device's Bluetooth stack may be wedged — unplug the garden for about 10 seconds to power-cycle it. The integration keeps retrying automatically and this repair will clear itself as soon as the connection returns."
+    }
   }
 }
