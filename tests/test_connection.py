@@ -6,9 +6,10 @@ import asyncio
 from datetime import timezone
 
 import pytest
+from bleak.exc import BleakError
 
 import custom_components.auk_mini2.auk_ble as auk_ble
-from custom_components.auk_mini2.auk_ble import AukMini2
+from custom_components.auk_mini2.auk_ble import AukConnectionError, AukMini2
 
 from .conftest import FakeBLEDevice, FakeClient, echo_responder
 
@@ -141,5 +142,28 @@ async def test_reconnect_failure_disconnects_before_retry(monkeypatch):
         assert len(clients) >= 3
         assert dev.connected
         assert clients[1].is_connected is False  # failed attempt was torn down
+    finally:
+        await dev.stop()
+
+
+async def test_recovers_from_sick_link(connectable):
+    """The end-of-day wedge: every write errors but no disconnect event ever
+    fires. The watchdog must drop the link and _maintain must rebuild it."""
+    dev, clients = connectable
+    await dev.start()
+    try:
+
+        async def broken_write(uuid, data, response=True):
+            raise BleakError("GATT Protocol Error: Unlikely Error")
+
+        clients[0].write_gatt_char = broken_write
+        with pytest.raises(AukConnectionError):
+            await dev.read_state()
+        for _ in range(100):
+            await asyncio.sleep(0.01)
+            if len(clients) > 1 and dev.connected:
+                break
+        assert len(clients) > 1
+        assert dev.connected
     finally:
         await dev.stop()
