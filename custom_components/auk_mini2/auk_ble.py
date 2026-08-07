@@ -286,6 +286,7 @@ class AukMini2:
                             REQUEST_ATTEMPTS,
                         )
                         continue
+                    await self._disconnect()
                     raise AukProtocolError(
                         f"{self.address}: no matching response to {command!r}"
                         f" after {REQUEST_ATTEMPTS} attempts"

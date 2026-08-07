@@ -170,6 +170,7 @@ async def test_request_retries_once_after_lost_response(device, monkeypatch):
     client.responder = flaky
     assert await dev.read_state() is AukLightState.FULL
     assert client.writes == ["LC_STATE READ", "LC_STATE READ"]
+    assert client.is_connected
 
 
 async def test_request_disconnects_when_write_fails(device):
@@ -185,5 +186,17 @@ async def test_request_disconnects_when_write_fails(device):
     client.write_gatt_char = broken_write
     with pytest.raises(AukConnectionError):
         await dev.read_state()
+    assert client.is_connected is False
+    assert dev._disconnected.is_set()
+
+
+async def test_request_disconnects_after_all_attempts_time_out(device, monkeypatch):
+    """A link that accepts writes but never answers is equally sick."""
+    dev, client = device
+    monkeypatch.setattr(auk_ble, "RESPONSE_TIMEOUT", 0.05)
+    client.responder = lambda cmd: []
+    with pytest.raises(AukProtocolError):
+        await dev.read_state()
+    assert client.writes == ["LC_STATE READ", "LC_STATE READ"]
     assert client.is_connected is False
     assert dev._disconnected.is_set()
