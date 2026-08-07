@@ -1,6 +1,6 @@
 [project]
 name = "auk-mini2-integration"
-version = "0.1.13"
+version = "0.1.14"
 description = "Auk Mini 2 integration for Home Assistant — local Bluetooth (BLE) control of the Auk smart garden"
 requires-python = ">=3.13.2,<3.14"
 

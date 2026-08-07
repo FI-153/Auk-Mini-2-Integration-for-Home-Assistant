@@ -314,7 +314,7 @@ wheels = [
 
 [[package]]
 name = "auk-mini2-integration"
-version = "0.1.13"
+version = "0.1.14"
 source = { virtual = "." }
 
 [package.dev-dependencies]
