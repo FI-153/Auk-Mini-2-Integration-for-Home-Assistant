@@ -86,6 +86,7 @@ class AukCoordinator(DataUpdateCoordinator[AukState]):
 
     async def _async_update_data(self) -> AukState:
         if not self.device.connected:
+            report_unreachable(self.hass, self.config_entry, self.device.address)
             raise UpdateFailed("Auk Mini 2 is not connected")
         try:
             await self.device.read_state()
@@ -94,4 +95,5 @@ class AukCoordinator(DataUpdateCoordinator[AukState]):
             await self.device.read_device_time()
         except AukError as err:
             raise UpdateFailed(str(err)) from err
+        report_reachable(self.hass, self.config_entry)
         return self.device.state

@@ -65,3 +65,30 @@ async def test_issue_cleared_when_reachable(hass, monkeypatch):
     # A fresh outage starts the clock from zero again.
     report_unreachable(hass, entry, ADDRESS)
     assert get_issue(hass, entry) is None
+
+
+from homeassistant.helpers.update_coordinator import UpdateFailed
+
+from custom_components.auk_mini2.coordinator import AukCoordinator
+
+from .test_coordinator import make_device
+
+
+async def test_coordinator_polls_drive_the_repair(hass, monkeypatch):
+    entry = MockConfigEntry(domain=DOMAIN, title="Auk Mini 2")
+    entry.add_to_hass(hass)
+    monkeypatch.setattr(
+        coordinator_module, "UNREACHABLE_ISSUE_AFTER", timedelta(seconds=0)
+    )
+    device = make_device()
+    coordinator = AukCoordinator(hass, entry, device)
+
+    device.connected = False
+    for _ in range(2):
+        with pytest.raises(UpdateFailed):
+            await coordinator._async_update_data()
+    assert get_issue(hass, entry) is not None
+
+    device.connected = True
+    await coordinator._async_update_data()
+    assert get_issue(hass, entry) is None
