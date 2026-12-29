@@ -1,4 +1,4 @@
-"""Daily light-cycle start time (the 16h/8h ratio is fixed by the device)."""
+"""Daily light-cycle start and finish times."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .auk_ble import CYCLE_ON_HOURS, AukError
+from .auk_ble import AukError, cycle_on_hours
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -50,7 +50,7 @@ class AukCycleStartTime(AukEntity, TimeEntity):
 
 
 class AukCycleFinishTime(AukEntity, TimeEntity):
-    """Derived from the start time + the fixed 16h on-duration; writing it
+    """Derived from the start time + the growth mode's on-duration; writing it
     back-computes the start time the device actually stores."""
 
     _attr_translation_key = "cycle_finish"
@@ -63,10 +63,10 @@ class AukCycleFinishTime(AukEntity, TimeEntity):
         start = self.coordinator.data.cycle_on_time
         if start is None:
             return None
-        return _shift(start, CYCLE_ON_HOURS)
+        return _shift(start, cycle_on_hours(self.coordinator.data.growth_mode))
 
     async def async_set_value(self, value: time) -> None:
-        start = _shift(value, -CYCLE_ON_HOURS)
+        start = _shift(value, -cycle_on_hours(self.coordinator.data.growth_mode))
         try:
             await self.coordinator.device.set_schedule(start)
         except AukError as err:

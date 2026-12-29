@@ -251,3 +251,65 @@ def test_clock_drift_sensor():
     coordinator = make_time_coordinator(None)
     coordinator.data.clock_drift = -42
     assert AukClockDriftSensor(coordinator).native_value == -42
+
+
+async def test_cycle_follows_growth_mode_without_changing_start(monkeypatch):
+    """Changing mode updates existing entities, including the inverse finish write."""
+    from datetime import UTC, datetime
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.auk_mini2.auk_ble import AukGrowthMode
+    from custom_components.auk_mini2.sensor import (
+        AukCycleProgressSensor,
+        AukNextLightOffSensor,
+        AukNextLightOnSensor,
+    )
+
+    now = datetime(2026, 8, 1, 22, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    coordinator = make_time_coordinator(time(5))
+    coordinator.data.light = AukLightState.AUTO
+    finish = AukCycleFinishTime(coordinator)
+    progress = AukCycleProgressSensor(coordinator)
+    next_on = AukNextLightOnSensor(coordinator)
+    next_off = AukNextLightOffSensor(coordinator)
+    light = AukLight(coordinator)
+
+    for mode in (AukGrowthMode.HERBS, AukGrowthMode.FRUIT, AukGrowthMode.SLOW, None):
+        coordinator.data.growth_mode = mode
+        fruit = mode is AukGrowthMode.FRUIT
+        assert finish.native_value == (time(1) if fruit else time(21))
+        assert progress.native_value == (85 if fruit else 100)
+        assert next_on.native_value == now.replace(day=2, hour=5)
+        assert next_off.native_value == now.replace(day=2, hour=1 if fruit else 21)
+        assert light.is_on is fruit
+
+        await finish.async_set_value(finish.native_value)
+        coordinator.device.set_schedule.assert_awaited_once_with(time(5))
+        coordinator.device.set_schedule.reset_mock()
+
+
+def test_fruit_at_midnight_and_exact_finish(monkeypatch):
+    from datetime import UTC, datetime
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.auk_mini2.auk_ble import AukGrowthMode
+    from custom_components.auk_mini2.sensor import AukNextLightOffSensor
+
+    coordinator = make_time_coordinator(time(5))
+    coordinator.data.growth_mode = AukGrowthMode.FRUIT
+    coordinator.data.light = AukLightState.AUTO
+    light = AukLight(coordinator)
+    next_off = AukNextLightOffSensor(coordinator)
+    now = datetime(2026, 8, 2, 0, tzinfo=UTC)
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    assert light.is_on is True
+    assert next_off.native_value == now.replace(hour=1)
+
+    now = now.replace(hour=1)
+    assert light.is_on is False
+    assert next_off.native_value == now.replace(day=3)
+    coordinator.data.light = AukLightState.DIM
+    assert light.is_on is True

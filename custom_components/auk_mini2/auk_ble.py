@@ -40,7 +40,6 @@ REQUEST_ATTEMPTS = 2
 CLOCK_SYNC_INTERVAL = 24 * 3600  # the device has no NTP and drifts
 RECONNECT_MIN_DELAY = 1.0
 RECONNECT_MAX_DELAY = 60.0
-CYCLE_ON_HOURS = 16  # the on/off ratio is fixed by the device: 16 h on / 8 h off
 
 
 class AukError(Exception):
@@ -79,6 +78,12 @@ class AukGrowthMode(Enum):
     SLOW = "02"  # Slow / holiday (blue)
 
 
+def cycle_on_hours(mode: AukGrowthMode | None) -> int:
+    """Keep the 16-hour default for older firmware without MODE READ."""
+    # https://support.auk.com/en/articles/15624402-how-to-control-the-light-auk-mini-2
+    return 20 if mode is AukGrowthMode.FRUIT else 16
+
+
 @dataclass
 class AukState:
     """Last known device state."""
@@ -112,8 +117,8 @@ def decode_wallclock(operand: str) -> datetime:
     )
 
 
-def in_on_window(start: time, now: datetime) -> bool:
-    """True if `now` falls inside the 16 h on-window anchored at `start`.
+def in_on_window(start: time, now: datetime, mode: AukGrowthMode | None = None) -> bool:
+    """True if `now` falls inside the on-window anchored at `start`.
 
     Used to derive the physical light state while the device is in AUTO.
     """
@@ -122,7 +127,7 @@ def in_on_window(start: time, now: datetime) -> bool:
     )
     if anchor > now:
         anchor -= timedelta(days=1)
-    return (now - anchor) < timedelta(hours=CYCLE_ON_HOURS)
+    return (now - anchor) < timedelta(hours=cycle_on_hours(mode))
 
 
 def parse_line(line: str) -> tuple[str, str] | None:
