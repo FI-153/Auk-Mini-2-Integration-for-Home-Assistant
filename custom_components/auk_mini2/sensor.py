@@ -1,4 +1,4 @@
-"""Progress through the daily 16 h light-on window, as a percentage."""
+"""Progress through the daily light-on window, as a percentage."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .auk_ble import CYCLE_ON_HOURS
+from .auk_ble import AukGrowthMode, cycle_on_hours
 from .coordinator import AukConfigEntry
 from .entity import AukEntity
 
@@ -34,17 +34,17 @@ async def async_setup_entry(
     )
 
 
-def _progress(start_t: time, now: datetime) -> int:
+def _progress(start_t: time, now: datetime, mode: AukGrowthMode | None = None) -> int:
     """Percent elapsed of the on-window anchored at today's start, 0..100.
 
-    Overnight cycles (a start late enough that start + 16 h crosses
+    Overnight cycles (a start late enough that the on-window crosses
     midnight): a `now` before today's start belongs to yesterday's
     still-running window, so it counts from yesterday's anchor.
     """
     start = now.replace(
         hour=start_t.hour, minute=start_t.minute, second=start_t.second, microsecond=0
     )
-    finish = start + timedelta(hours=CYCLE_ON_HOURS)
+    finish = start + timedelta(hours=cycle_on_hours(mode))
     current = now
     if finish.date() > start.date() and current < start:
         current += timedelta(days=1)
@@ -68,24 +68,26 @@ class AukCycleProgressSensor(AukEntity, SensorEntity):
         start = self.coordinator.data.cycle_on_time
         if start is None:
             return None
-        return _progress(start, dt_util.now())
+        return _progress(start, dt_util.now(), self.coordinator.data.growth_mode)
 
 
-def _next_transitions(start_t: time, now: datetime) -> tuple[datetime, datetime]:
+def _next_transitions(
+    start_t: time, now: datetime, mode: AukGrowthMode | None = None
+) -> tuple[datetime, datetime]:
     """Next light-on and light-off timestamps, anchored at the daily start time.
 
-    `anchor` is today's start; if it's already past, the most recently started
-    cycle began yesterday. `next_off` follows that cycle's start by 16 h unless
-    we're already past it (off window), in which case it's 16 h after `next_on`.
+    During the on-window the next finish belongs to the current cycle.
+    Otherwise it belongs to the cycle beginning at `next_on`.
     """
     anchor = now.replace(
         hour=start_t.hour, minute=start_t.minute, second=start_t.second, microsecond=0
     )
     most_recent_start = anchor if anchor <= now else anchor - timedelta(days=1)
     next_on = anchor if anchor > now else anchor + timedelta(days=1)
-    next_off = most_recent_start + timedelta(hours=CYCLE_ON_HOURS)
+    duration = timedelta(hours=cycle_on_hours(mode))
+    next_off = most_recent_start + duration
     if next_off <= now:
-        next_off = next_on + timedelta(hours=CYCLE_ON_HOURS)
+        next_off = next_on + duration
     return next_on, next_off
 
 
@@ -103,7 +105,9 @@ class AukNextLightOnSensor(AukEntity, SensorEntity):
         start = self.coordinator.data.cycle_on_time
         if start is None:
             return None
-        return _next_transitions(start, dt_util.now())[0]
+        return _next_transitions(
+            start, dt_util.now(), self.coordinator.data.growth_mode
+        )[0]
 
 
 class AukNextLightOffSensor(AukEntity, SensorEntity):
@@ -120,7 +124,9 @@ class AukNextLightOffSensor(AukEntity, SensorEntity):
         start = self.coordinator.data.cycle_on_time
         if start is None:
             return None
-        return _next_transitions(start, dt_util.now())[1]
+        return _next_transitions(
+            start, dt_util.now(), self.coordinator.data.growth_mode
+        )[1]
 
 
 class AukClockDriftSensor(AukEntity, SensorEntity):

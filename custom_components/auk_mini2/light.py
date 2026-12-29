@@ -46,7 +46,9 @@ class AukLight(AukEntity, LightEntity):
             # No override: the light follows its daily cycle.
             if data.cycle_on_time is None:
                 return None
-            return in_on_window(data.cycle_on_time, dt_util.now().replace(tzinfo=None))
+            return in_on_window(
+                data.cycle_on_time, dt_util.now().replace(tzinfo=None), data.growth_mode
+            )
         return state is not AukLightState.OFF
 
     async def async_turn_on(self, **kwargs: Any) -> None:
